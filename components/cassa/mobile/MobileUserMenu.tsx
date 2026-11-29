@@ -14,16 +14,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { GeneralClosureDialog, type ClosureRange } from "@/components/cassa/dialogs/GeneralClosureDialog"
 import { ChevronDownIcon, LogOutIcon, Settings, Sun, Moon, Languages, Printer, Monitor, AlertTriangle, CircleHelp, Tent } from "lucide-react"
 import { useSettings } from '@/lib/contexts/SettingsContext';
 import { useState, useEffect } from "react"
@@ -35,7 +26,7 @@ interface MobileUserMenuProps {
     onSettingsClick: () => void;
     theme: string | undefined;
     onThemeToggle: () => void;
-    onGeneralClosure?: () => void;
+    onGeneralClosure?: (range: ClosureRange) => void;
     onOpenGuide?: () => void;
     cashRegisterName?: string;
     cashRegisterInvalid?: boolean;
@@ -169,27 +160,11 @@ export function MobileUserMenu({
                 </DropdownMenuContent>
             </DropdownMenu>
 
-            <AlertDialog open={showClosureConfirm} onOpenChange={setShowClosureConfirm}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{t('header.closureConfirmTitle')}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {t('header.closureConfirmDesc')}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>{t('header.cancel')}</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={() => {
-                                setShowClosureConfirm(false);
-                                onGeneralClosure?.();
-                            }}
-                        >
-                            {t('header.confirm')}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <GeneralClosureDialog
+                open={showClosureConfirm}
+                onOpenChange={setShowClosureConfirm}
+                onConfirm={(range) => onGeneralClosure?.(range)}
+            />
         </>
     );
 }

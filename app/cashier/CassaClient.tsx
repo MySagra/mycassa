@@ -22,6 +22,7 @@ import { OrderDetailDialog } from '@/components/cassa/dialogs/OrderDetailDialog'
 import { ConfigurationDialog } from '@/components/cassa/dialogs/ConfigurationDialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { DesktopCassaLayout, CassaLayoutProps } from '@/components/cassa/desktop/DesktopCassaLayout';
+import type { ClosureRange } from '@/components/cassa/dialogs/GeneralClosureDialog';
 import { EMPTY_ADVANCED_FILTERS, countActiveFilters, keepsConfirmedOrders, loadStoredFilters, pruneMenuFilters, storeFilters, toOrdersMenu, type AdvancedOrderFilters } from '@/lib/cassa/advanced-filters';
 import { MobileCassaLayout } from '@/components/cassa/mobile/MobileCassaLayout';
 import { GuideProvider, useGuide } from '@/components/cassa/guide/GuideContext';
@@ -1213,14 +1214,14 @@ export default function CassaPage() {
         router.refresh();
     };
 
-    const handleGeneralClosure = async () => {
+    const handleGeneralClosure = async (range: ClosureRange) => {
         const cashRegisterId = localStorage.getItem('selectedCashRegister');
         if (!cashRegisterId) {
             if (!isMobile) toast.error(t('toast.cashierNotSelected'));
             return;
         }
         try {
-            const result = await generalClosure(cashRegisterId);
+            const result = await generalClosure(cashRegisterId, range);
             throwIfActionError(result);
             if (!isMobile) toast.success(t('toast.generalClosureSuccess'));
         } catch (error: any) {

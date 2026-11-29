@@ -9,6 +9,7 @@ import { FoodGrid } from '@/components/cassa/food/FoodGrid';
 import { CartSidebar } from '@/components/cassa/cart/CartSidebar';
 import { DailyOrdersSidebar } from '@/components/cassa/daily-orders/DailyOrdersSidebar';
 import type { AdvancedOrderFilters } from '@/lib/cassa/advanced-filters';
+import type { ClosureRange } from '@/components/cassa/dialogs/GeneralClosureDialog';
 
 export interface CassaLayoutProps {
     // Header
@@ -22,7 +23,7 @@ export interface CassaLayoutProps {
     user: { username: string; role: string } | undefined;
     onLogout: () => void;
     onSettingsClick: () => void;
-    onGeneralClosure: () => void;
+    onGeneralClosure: (range: ClosureRange) => void;
     // Categories
     categories: Category[];
     selectedCategoryId: number | null;

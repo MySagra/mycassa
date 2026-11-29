@@ -3,7 +3,7 @@ import { ButtonGroup } from '@/components/ui/button-group';
 import { Settings, Moon, Sun, Maximize, Minimize, AlertTriangle, Euro, DollarSign, PoundSterling, Banknote, CircleHelp, Monitor } from 'lucide-react';
 import { UserMenu } from './UserMenu';
 import { useState, useCallback, useRef, useMemo } from 'react';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { GeneralClosureDialog, type ClosureRange } from '@/components/cassa/dialogs/GeneralClosureDialog';
 import { useTranslation } from 'react-i18next';
 import { openDrawer } from '@/actions/cashier';
 import { toast } from 'sonner';
@@ -24,7 +24,7 @@ interface CassaHeaderProps {
     cashRegisterId?: string;
     cashRegisterInvalid?: boolean;
     user?: { username: string; role: string };
-    onGeneralClosure?: () => void;
+    onGeneralClosure?: (range: ClosureRange) => void;
 }
 
 const EASTER_EGG_CLICKS = 20;
@@ -212,27 +212,11 @@ export function CassaHeader({ onLogout, onSettingsClick, theme, onThemeToggle, c
                 </div>
             </div>
 
-            <AlertDialog open={showClosureConfirm} onOpenChange={setShowClosureConfirm}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{t('header.closureConfirmTitle')}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {t('header.closureConfirmDesc')}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>{t('header.cancel')}</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={() => {
-                                setShowClosureConfirm(false);
-                                onGeneralClosure?.();
-                            }}
-                        >
-                            {t('header.confirm')}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <GeneralClosureDialog
+                open={showClosureConfirm}
+                onOpenChange={setShowClosureConfirm}
+                onConfirm={(range) => onGeneralClosure?.(range)}
+            />
         </header>
     );
 }

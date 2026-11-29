@@ -523,13 +523,17 @@ export async function getPrinterById(printerId: string) {
   }
 }
 
-export async function generalClosure(cashRegisterId: string) {
+export async function generalClosure(cashRegisterId: string, range?: { from: string; to: string }) {
   try {
     const headers = await authHeaders();
     const response = await fetch(`${process.env.API_URL}/v1/reports/general-closure`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ cashRegister: cashRegisterId }),
+      // Without a range the backend prints the standard daily closure (from 7:00 to now)
+      body: JSON.stringify({
+        cashRegister: cashRegisterId,
+        ...(range && { from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString() }),
+      }),
     });
 
     if (!response.ok) {

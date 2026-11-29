@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useRef, useMemo } from 'react';
+import type { ClosureRange } from '@/components/cassa/dialogs/GeneralClosureDialog';
 import { Button } from '@/components/ui/button';
 import { MobileUserMenu } from './MobileUserMenu';
 import { AlertTriangle } from 'lucide-react';
@@ -24,7 +25,7 @@ interface MobileCassaHeaderProps {
     cashRegisterId?: string;
     cashRegisterInvalid?: boolean;
     user?: { username: string; role: string };
-    onGeneralClosure?: () => void;
+    onGeneralClosure?: (range: ClosureRange) => void;
     onVerificaClick?: () => void;
 }
 
