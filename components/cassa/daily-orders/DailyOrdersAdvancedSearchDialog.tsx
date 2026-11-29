@@ -99,7 +99,7 @@ interface DailyOrdersAdvancedSearchDialogProps {
 export function DailyOrdersAdvancedSearchDialog({ open, onOpenChange, filters, menu, onApply }: DailyOrdersAdvancedSearchDialogProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
                 {/* Content unmounts on close, so the form restarts from the last applied filters */}
                 <AdvancedSearchForm
                     initial={filters}

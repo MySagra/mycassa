@@ -48,6 +48,7 @@ export function MobileCassaLayout({
     editingItem, onSaveEditedItem, onClearEditingItem,
     dailyOrders, searchQuery, loadingDailyOrders, showAllOrders,
     onSearchChange, onViewDetail, onLoadToCart, onCancelOrder, onToggleAllOrders,
+    advancedFilters, advancedDialogFilters, onApplyAdvanced, onClearAdvanced,
     viewingOrderDetail, loadingOrderDetail, onCloseOrderDetail,
 }: CassaLayoutProps) {
     const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
@@ -371,6 +372,11 @@ export function MobileCassaLayout({
                 onLoadToCart={onLoadToCart}
                 onCancelOrder={onCancelOrder}
                 onToggleAllOrders={onToggleAllOrders}
+                categories={categories}
+                advancedFilters={advancedFilters}
+                advancedDialogFilters={advancedDialogFilters}
+                onApplyAdvanced={onApplyAdvanced}
+                onClearAdvanced={onClearAdvanced}
             />
 
             <MobileOrderDetailDrawer

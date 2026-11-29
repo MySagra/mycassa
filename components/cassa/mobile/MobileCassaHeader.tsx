@@ -128,11 +128,12 @@ export function MobileCassaHeader({
                     {onVerificaClick && (
                         <Button
                             variant="outline"
-                            className="cursor-pointer select-none gap-1.5 px-3"
+                            size="icon"
+                            className="cursor-pointer select-none"
                             onClick={onVerificaClick}
+                            aria-label={t('mobile.header.verifyOrder')}
                         >
                             <Search className="h-4 w-4" />
-                            {t('mobile.header.verifyOrder')}
                         </Button>
                     )}
                     {user && (
