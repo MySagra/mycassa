@@ -1,16 +1,55 @@
 'use client';
 
-import { Clock, Globe, Lock } from 'lucide-react';
+import { Clock, Globe, Lock, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useSettings } from '@/lib/contexts/SettingsContext';
 import { cn } from '@/lib/utils';
 
 /** Stile comune dei "chip" informativi dell'header: stessa altezza e raggio dei pulsanti. */
 export const headerChipClass =
     'inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium select-none whitespace-nowrap';
-export const headerChipCompactClass =
-    'inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-medium select-none whitespace-nowrap';
+
+/**
+ * Chip informativo da mobile: solo icona, alto come i pulsanti dell'header.
+ * Sul touch i tooltip non si aprono, quindi il testo compare toccandolo.
+ */
+export function HeaderInfoIcon({
+    icon: Icon,
+    tone,
+    label,
+    description,
+}: {
+    icon: LucideIcon;
+    tone: string;
+    label: string;
+    description?: string;
+}) {
+    return (
+        <Popover>
+            <PopoverTrigger asChild>
+                <button
+                    type="button"
+                    aria-label={label}
+                    className={cn(
+                        'inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md border select-none transition-opacity active:opacity-70',
+                        tone,
+                    )}
+                >
+                    <Icon className="h-4 w-4" />
+                </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" sideOffset={8} className="w-64 space-y-1 p-3">
+                <p className={cn('flex items-center gap-1.5 text-sm font-semibold', tone, 'border-0 bg-transparent')}>
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {label}
+                </p>
+                {description && <p className="text-xs text-muted-foreground">{description}</p>}
+            </PopoverContent>
+        </Popover>
+    );
+}
 
 /**
  * Stato degli ordini dalla web app clienti, secondo `settings.ordering`:
@@ -50,13 +89,15 @@ export function OrderingStatusBadge({ compact = false }: { compact?: boolean }) 
         tooltip = t('ordering.tooltipOpen', hours);
     }
 
+    if (compact) {
+        return <HeaderInfoIcon icon={Icon} tone={tone} label={label} description={tooltip} />;
+    }
+
     return (
         <Tooltip>
             <TooltipTrigger asChild>
-                <span
-                    className={cn(compact ? headerChipCompactClass : headerChipClass, tone)}
-                >
-                    <Icon className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+                <span className={cn(headerChipClass, tone)}>
+                    <Icon className="h-4 w-4" />
                     {label}
                 </span>
             </TooltipTrigger>

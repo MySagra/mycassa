@@ -4,7 +4,7 @@ import { useState, useCallback, useRef, useMemo } from 'react';
 import type { ClosureRange } from '@/components/cassa/dialogs/GeneralClosureDialog';
 import { Button } from '@/components/ui/button';
 import { MobileUserMenu } from './MobileUserMenu';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { openDrawer } from '@/actions/cashier';
 import { toast } from 'sonner';
@@ -13,8 +13,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { useGuide } from '@/components/cassa/guide/GuideContext';
 import { useSettings } from '@/lib/contexts/SettingsContext';
 import { currencyIcon } from '@/components/cassa/header/CassaHeader';
-import { OrderingStatusBadge, headerChipCompactClass } from '@/components/cassa/header/OrderingStatusBadge';
-import { cn } from '@/lib/utils';
+import { HeaderInfoIcon, OrderingStatusBadge } from '@/components/cassa/header/OrderingStatusBadge';
 
 interface MobileCassaHeaderProps {
     onLogout: () => void;
@@ -89,24 +88,26 @@ export function MobileCassaHeader({
 
     return (
         <header className="fixed top-0 w-full border-b bg-card z-50">
-            <div className="flex h-16 items-center justify-between px-4">
-                <div className="flex items-center">
+            <div className="flex h-16 items-center justify-between gap-3 px-3">
+                <div className="flex min-w-0 items-center gap-2">
                     <img
                         src={easterEggActive ? EASTER_EGG_LOGO : '/logo.svg'}
                         alt="Logo"
-                        className="h-10 w-auto select-none cursor-pointer"
+                        className="h-9 w-auto shrink-0 select-none cursor-pointer"
                         onClick={handleLogoClick}
                     />
-                </div>
-
-                <div className="flex items-center gap-2">
+                    {/* Status chips sit next to the logo, apart from the actions */}
                     <OrderingStatusBadge compact />
                     {cashRegisterInvalid && (
-                        <span className={cn(headerChipCompactClass, 'text-destructive bg-destructive/10 border-destructive/30')}>
-                            <AlertTriangle className="h-3.5 w-3.5" />
-                            {t('header.invalidCashRegister')}
-                        </span>
+                        <HeaderInfoIcon
+                            icon={AlertTriangle}
+                            tone="text-destructive bg-destructive/10 border-destructive/30"
+                            label={t('header.invalidCashRegister')}
+                        />
                     )}
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
                     <Tooltip>
                         <TooltipTrigger asChild>
                             <Button
@@ -127,10 +128,10 @@ export function MobileCassaHeader({
                     {onVerificaClick && (
                         <Button
                             variant="outline"
-                            size="sm"
-                            className="cursor-pointer select-none"
+                            className="cursor-pointer select-none gap-1.5 px-3"
                             onClick={onVerificaClick}
                         >
+                            <Search className="h-4 w-4" />
                             {t('mobile.header.verifyOrder')}
                         </Button>
                     )}

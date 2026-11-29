@@ -67,7 +67,7 @@ export function MobileUserMenu({
         <>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button className="h-8 px-2 bg-transparent hover:bg-transparent focus:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 cursor-pointer">
+                    <Button className="h-9 gap-1 px-1 bg-transparent hover:bg-transparent focus:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 cursor-pointer">
                         <UserAvatar initials={initials} />
                         <ChevronDownIcon className="h-3 w-3 text-muted-foreground" />
                     </Button>
