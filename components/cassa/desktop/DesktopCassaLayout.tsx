@@ -8,6 +8,7 @@ import { CategorySidebar } from '@/components/cassa/sidebar/CategorySidebar';
 import { FoodGrid } from '@/components/cassa/food/FoodGrid';
 import { CartSidebar } from '@/components/cassa/cart/CartSidebar';
 import { DailyOrdersSidebar } from '@/components/cassa/daily-orders/DailyOrdersSidebar';
+import type { AdvancedOrderFilters } from '@/lib/cassa/advanced-filters';
 
 export interface CassaLayoutProps {
     // Header
@@ -77,6 +78,10 @@ export interface CassaLayoutProps {
     onLoadToCart: (order: DailyOrder) => void;
     onCancelOrder: (orderId: string) => void;
     onToggleAllOrders: () => void;
+    advancedFilters: AdvancedOrderFilters | null;
+    advancedDialogFilters: AdvancedOrderFilters;
+    onApplyAdvanced: (filters: AdvancedOrderFilters) => void;
+    onClearAdvanced: () => void;
     // Order detail (mobile uses its own drawer)
     viewingOrderDetail: OrderDetailResponse | null;
     loadingOrderDetail: boolean;
@@ -97,6 +102,7 @@ export function DesktopCassaLayout({
     showDailyOrders, onToggleDailyOrders, cartScrollRef,
     dailyOrders, searchQuery, loadingDailyOrders, showAllOrders,
     onSearchChange, onViewDetail, onLoadToCart, onCancelOrder, onToggleAllOrders,
+    advancedFilters, advancedDialogFilters, onApplyAdvanced, onClearAdvanced,
 }: CassaLayoutProps) {
     return (
         <div className="flex h-screen pt-16 bg-background">
@@ -176,6 +182,11 @@ export function DesktopCassaLayout({
                             onCancelOrder={onCancelOrder}
                             onToggleAllOrders={onToggleAllOrders}
                             onClose={onToggleDailyOrders}
+                            categories={categories}
+                            advancedFilters={advancedFilters}
+                            advancedDialogFilters={advancedDialogFilters}
+                            onApplyAdvanced={onApplyAdvanced}
+                            onClearAdvanced={onClearAdvanced}
                         />
                     )}
                 </div>

@@ -1,13 +1,13 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from 'next-themes';
 import { useTranslation, Trans } from 'react-i18next';
 import { subscribeSse, resolveSseEventType } from '@/lib/sse';
 import { toast } from 'sonner';
-import { getStations, getAllIngredients, getOrderByOrderId, confirmOrder as confirmOrderAction, createOrder, getTodayOrders, getAllTodayOrders, getFoodById, searchDailyOrders, searchAllDailyOrders, getOrderByCode, getCashRegisters, getPrinterById, generalClosure, cancelOrder as cancelOrderAction } from '@/actions/cashier';
+import { getStations, getAllIngredients, getOrderByOrderId, confirmOrder as confirmOrderAction, createOrder, getTodayOrders, getAllTodayOrders, getFoodById, searchDailyOrders, searchAllDailyOrders, searchAdvancedDailyOrders, getOrderByCode, getCashRegisters, getPrinterById, generalClosure, cancelOrder as cancelOrderAction } from '@/actions/cashier';
 import { logout as logoutAction } from '@/actions/auth';
 import { Category, Food, Ingredient, PaymentMethod, OrderDetailResponse, ExtendedCartItem } from '@/lib/api-types';
 import { DailyOrder } from '@/lib/cassa/types';
@@ -22,6 +22,7 @@ import { OrderDetailDialog } from '@/components/cassa/dialogs/OrderDetailDialog'
 import { ConfigurationDialog } from '@/components/cassa/dialogs/ConfigurationDialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { DesktopCassaLayout, CassaLayoutProps } from '@/components/cassa/desktop/DesktopCassaLayout';
+import { EMPTY_ADVANCED_FILTERS, countActiveFilters, keepsConfirmedOrders, loadStoredFilters, pruneMenuFilters, storeFilters, toOrdersMenu, type AdvancedOrderFilters } from '@/lib/cassa/advanced-filters';
 import { MobileCassaLayout } from '@/components/cassa/mobile/MobileCassaLayout';
 import { GuideProvider, useGuide } from '@/components/cassa/guide/GuideContext';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -69,6 +70,7 @@ export default function CassaPage() {
     const showAllOrdersRef = useRef<boolean>(false);
     const dailyOrdersRef = useRef<DailyOrder[]>([]);
     const showDailyOrdersRef = useRef<boolean>(false);
+    const advancedFiltersRef = useRef<AdvancedOrderFilters | null>(null);
     const isMobileRef = useRef<boolean>(isMobile);
     const sseConnectedRef = useRef<boolean>(false);
     const printerCacheRef = useRef<Map<string, { name: string; ip?: string | null }>>(new Map());
@@ -102,6 +104,12 @@ export default function CassaPage() {
     const [showConfigDialog, setShowConfigDialog] = useState(false);
     const [loadingConfirmOrder, setLoadingConfirmOrder] = useState(false);
     const [showAllOrders, setShowAllOrders] = useState(false);
+    // Advanced search of the daily orders sidebar: applied filters (null = none)
+    // and the last submitted ones, used to prefill the dialog
+    const [advancedFilters, setAdvancedFilters] = useState<AdvancedOrderFilters | null>(null);
+    const [advancedDialogFilters, setAdvancedDialogFilters] = useState<AdvancedOrderFilters>(
+        () => loadStoredFilters() ?? EMPTY_ADVANCED_FILTERS
+    );
     const [allIngredients, setAllIngredients] = useState<Ingredient[]>([]);
     const [showUnavailableDialog, setShowUnavailableDialog] = useState(false);
     const [showOutsideScheduleDialog, setShowOutsideScheduleDialog] = useState(false);
@@ -157,8 +165,23 @@ export default function CassaPage() {
         showAllOrdersRef.current = showAllOrders;
         dailyOrdersRef.current = dailyOrders;
         showDailyOrdersRef.current = showDailyOrders;
+        advancedFiltersRef.current = advancedFilters;
         isMobileRef.current = isMobile;
-    }, [showAllOrders, dailyOrders, showDailyOrders, isMobile]);
+    }, [showAllOrders, dailyOrders, showDailyOrders, isMobile, advancedFilters]);
+
+    // Remembered filters may name foods/categories no longer on the menu
+    const prunedDialogFilters = useMemo(
+        () => categories.length > 0 ? pruneMenuFilters(advancedDialogFilters, toOrdersMenu(categories)) : advancedDialogFilters,
+        [advancedDialogFilters, categories]
+    );
+
+    const handleApplyAdvanced = (filters: AdvancedOrderFilters) => {
+        setAdvancedDialogFilters(filters);
+        storeFilters(filters);
+        // Advanced filters replace the plain search
+        setSearchQuery('');
+        setAdvancedFilters(countActiveFilters(filters) > 0 ? filters : null);
+    };
 
 
 
@@ -328,7 +351,9 @@ export default function CassaPage() {
                             // First connect is handled by the useEffect below
                             if (sseConnectedRef.current && (showDailyOrdersRef.current || isMobileRef.current)) {
                                 try {
-                                    const result = showAllOrdersRef.current ? await getAllTodayOrders() : await getTodayOrders();
+                                    const result = advancedFiltersRef.current
+                                        ? await searchAdvancedDailyOrders(advancedFiltersRef.current, showAllOrdersRef.current)
+                                        : showAllOrdersRef.current ? await getAllTodayOrders() : await getTodayOrders();
                                     if (result.success) {
                                         setDailyOrders(result.data);
                                         console.log('[SSE] Ordini ricaricati dopo riconnessione:', result.data.length);
@@ -378,6 +403,9 @@ export default function CassaPage() {
                                         const newOrders = [...prevOrders];
                                         newOrders[existingIndex] = { ...prevOrders[existingIndex], ...order };
                                         return newOrders;
+                                    } else if (advancedFiltersRef.current) {
+                                        // Advanced search active: the new order may not match the filters
+                                        return prevOrders;
                                     } else {
                                         return [order, ...prevOrders];
                                     }
@@ -393,7 +421,9 @@ export default function CassaPage() {
                             try {
                                 const { id } = JSON.parse(event.data);
 
-                                if (showAllOrdersRef.current) {
+                                if (!keepsConfirmedOrders(showAllOrdersRef.current, advancedFiltersRef.current)) {
+                                    setDailyOrders(prev => prev.filter(o => o.id !== id));
+                                } else if (showAllOrdersRef.current) {
                                     // Fetch full details only when showing all orders (need ticketNumber etc.)
                                     try {
                                         const result = await getOrderByOrderId(id);
@@ -413,7 +443,7 @@ export default function CassaPage() {
                                             const orderExists = dailyOrdersRef.current.some(o => o.id === id);
                                             if (orderExists) {
                                                 setDailyOrders(prev => prev.map(o => o.id === id ? dailyOrder : o));
-                                            } else {
+                                            } else if (!advancedFiltersRef.current) {
                                                 setDailyOrders(prev => [dailyOrder, ...prev]);
                                             }
                                         }
@@ -421,7 +451,8 @@ export default function CassaPage() {
                                         console.error('[SSE] Error fetching confirmed order details:', error);
                                     }
                                 } else {
-                                    setDailyOrders(prev => prev.filter(o => o.id !== id));
+                                    // Status filter of the advanced search includes confirmed orders
+                                    setDailyOrders(prev => prev.map(o => o.id === id ? { ...o, status: 'CONFIRMED' } : o));
                                 }
                             } catch (error) {
                                 console.error('[SSE] Errore parsando confirmed-order:', error);
@@ -662,11 +693,13 @@ export default function CassaPage() {
             return;
         }
 
-        if (!searchQuery.trim()) {
+        if (advancedFilters || !searchQuery.trim()) {
             const loadOrders = async () => {
                 setLoadingDailyOrders(true);
                 try {
-                    const result = showAllOrders ? await getAllTodayOrders() : await getTodayOrders();
+                    const result = advancedFilters
+                        ? await searchAdvancedDailyOrders(advancedFilters, showAllOrders)
+                        : showAllOrders ? await getAllTodayOrders() : await getTodayOrders();
                     throwIfActionError(result);
                     if (result.success) setDailyOrders(result.data);
                 } catch (error: any) {
@@ -702,7 +735,7 @@ export default function CassaPage() {
 
         const debounceTimer = setTimeout(searchOrders, 300);
         return () => clearTimeout(debounceTimer);
-    }, [isAuthenticated, showDailyOrders, isMobile, searchQuery, showAllOrders]);
+    }, [isAuthenticated, showDailyOrders, isMobile, searchQuery, showAllOrders, advancedFilters]);
 
     // Cart operations
     const addToCart = (food: Food) => {
@@ -1077,7 +1110,7 @@ export default function CassaPage() {
                 }
 
                 // Update or remove the confirmed order from daily orders list
-                if (showAllOrders) {
+                if (keepsConfirmedOrders(showAllOrders, advancedFilters)) {
                     // Update the order status to CONFIRMED
                     setDailyOrders((prevOrders) =>
                         prevOrders.map(o =>
@@ -1279,11 +1312,19 @@ export default function CassaPage() {
         searchQuery,
         loadingDailyOrders,
         showAllOrders,
-        onSearchChange: setSearchQuery,
+        onSearchChange: (value) => {
+            // A plain search replaces the advanced filters
+            setAdvancedFilters(null);
+            setSearchQuery(value);
+        },
         onViewDetail: viewOrderDetail,
         onLoadToCart: loadOrderToCart,
         onCancelOrder: handleCancelOrder,
         onToggleAllOrders: () => setShowAllOrders(!showAllOrders),
+        advancedFilters,
+        advancedDialogFilters: prunedDialogFilters,
+        onApplyAdvanced: handleApplyAdvanced,
+        onClearAdvanced: () => setAdvancedFilters(null),
         viewingOrderDetail,
         loadingOrderDetail,
         onCloseOrderDetail: () => setViewingOrderDetail(null),
