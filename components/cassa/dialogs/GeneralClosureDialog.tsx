@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { it as itLocale } from 'date-fns/locale';
-import { CalendarIcon, Clock, RotateCcw } from 'lucide-react';
+import { AlertTriangle, CalendarIcon, Clock } from 'lucide-react';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -76,21 +76,23 @@ function ClosureForm({ onConfirm }: { onConfirm: (range: ClosureRange) => void }
     const [defaults, setDefaults] = useState(defaultRange);
     const [from, setFrom] = useState(defaults.from);
     const [to, setTo] = useState(defaults.to);
-    // Custom times are hidden until asked for: the standard closure needs no choice
-    const [custom, setCustom] = useState(false);
+    // "Giornata" = standard daily closure, "Intervallo" = custom range
+    const [period, setPeriod] = useState<'daily' | 'custom'>('daily');
+    const custom = period === 'custom';
 
     const isDefault = from === defaults.from && to === defaults.to;
     const fromDate = parseLocalInput(from);
     const toDate = parseLocalInput(to);
     const rangeError = custom && fromDate >= toDate ? t('header.closureRangeError') : null;
 
-    const toggleCustom = () => {
+    const selectPeriod = (next: 'daily' | 'custom') => {
+        if (next === period) return;
         // Both ways start again from the standard times, recomputed now
-        const next = defaultRange();
-        setDefaults(next);
-        setFrom(next.from);
-        setTo(next.to);
-        setCustom(!custom);
+        const range = defaultRange();
+        setDefaults(range);
+        setFrom(range.from);
+        setTo(range.to);
+        setPeriod(next);
     };
 
     return (
@@ -100,45 +102,76 @@ function ClosureForm({ onConfirm }: { onConfirm: (range: ClosureRange) => void }
                 <AlertDialogDescription>{t('header.closureConfirmDesc')}</AlertDialogDescription>
             </AlertDialogHeader>
 
-            {custom && (
-                <div className="space-y-2 animate-in fade-in slide-in-from-top-1">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                        {t('header.closurePeriod')}
-                    </p>
-                    <div className={cn('divide-y rounded-lg border', rangeError && 'border-destructive/50')}>
-                        <DateTimeRow
-                            id="closure-from"
-                            label={t('header.closureFrom')}
-                            value={from}
-                            invalid={!!rangeError}
-                            onChange={setFrom}
-                        />
-                        <DateTimeRow
-                            id="closure-to"
-                            label={t('header.closureTo')}
-                            value={to}
-                            invalid={!!rangeError}
-                            onChange={setTo}
-                        />
-                    </div>
-                    {rangeError ? (
-                        <p className="text-xs text-destructive">{rangeError}</p>
-                    ) : (
-                        <p className="text-xs text-muted-foreground">{t('header.closureCustomNote')}</p>
-                    )}
-                </div>
-            )}
-
-            <AlertDialogFooter className="sm:items-center">
-                <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={toggleCustom}
-                    className="cursor-pointer gap-2 text-muted-foreground sm:mr-auto"
+            <div className="space-y-2">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                    {t('header.closurePeriod')}
+                </p>
+                <div
+                    role="radiogroup"
+                    aria-label={t('header.closurePeriod')}
+                    className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
                 >
-                    {custom ? <RotateCcw className="h-4 w-4" /> : <Clock className="h-4 w-4" />}
-                    {custom ? t('header.closureUseStandard') : t('header.closureUseCustom')}
-                </Button>
+                    {(
+                        [
+                            { value: 'daily', label: t('header.closurePeriodDaily') },
+                            { value: 'custom', label: t('header.closurePeriodCustom') },
+                        ] as const
+                    ).map((p) => {
+                        const active = period === p.value;
+                        return (
+                            <button
+                                key={p.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                onClick={() => selectPeriod(p.value)}
+                                className={cn(
+                                    'flex h-10 cursor-pointer items-center justify-center rounded-md px-2 text-sm font-medium transition-colors',
+                                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                    active
+                                        ? 'bg-background text-foreground shadow-sm'
+                                        : 'text-muted-foreground hover:text-foreground',
+                                )}
+                            >
+                                {p.label}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {custom ? (
+                    <div className="space-y-2 animate-in fade-in slide-in-from-top-1">
+                        <div className={cn('divide-y rounded-lg border', rangeError && 'border-destructive/50')}>
+                            <DateTimeRow
+                                id="closure-from"
+                                label={t('header.closureFrom')}
+                                value={from}
+                                invalid={!!rangeError}
+                                onChange={setFrom}
+                            />
+                            <DateTimeRow
+                                id="closure-to"
+                                label={t('header.closureTo')}
+                                value={to}
+                                invalid={!!rangeError}
+                                onChange={setTo}
+                            />
+                        </div>
+                        {rangeError ? (
+                            <p className="text-xs text-destructive">{rangeError}</p>
+                        ) : (
+                            <p className="text-xs text-muted-foreground">{t('header.closureCustomNote')}</p>
+                        )}
+                    </div>
+                ) : (
+                    <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-700 animate-in fade-in dark:text-amber-400">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <p>{t('header.closurePeriodNote')}</p>
+                    </div>
+                )}
+            </div>
+
+            <AlertDialogFooter>
                 <AlertDialogCancel className="cursor-pointer">{t('header.cancel')}</AlertDialogCancel>
                 <AlertDialogAction
                     className="cursor-pointer"
