@@ -141,6 +141,8 @@ export const it = {
       subtotal: "Subtotale:",
       totalSurcharges: "Totale sovrapprezzi:",
       discount: "Sconto:",
+      manualDiscount: "Sconto manuale:",
+      codeDiscount: "Codice sconto",
       total: "Totale:",
       cashRegister: "Cassa:",
       operator: "Operatore:",
@@ -169,7 +171,6 @@ export const it = {
     discountDialog: {
       toastApplied: "Sconto di {{amount}} applicato",
       toastRemoved: "Sconto rimosso",
-      discountCapped: "Sconto ridotto a {{amount}} (pari al totale dell'ordine)",
       title: "Applica Sconto",
       description: "Inserisci l'importo dello sconto da applicare al totale dell'ordine",
       discountLabel: "Sconto ({{currency}})",
@@ -177,7 +178,19 @@ export const it = {
       currentDiscount: "Sconto attualmente applicato:",
       cancel: "Annulla",
       removeDiscount: "Rimuovi Sconto",
-      apply: "Applica Sconto"
+      apply: "Applica Sconto",
+      codeLabel: "Codice sconto",
+      codeValid: "{{campaign}}: {{value}} di sconto",
+      codeNotFound: "Codice sconto inesistente",
+      codeAlreadyRedeemed: "Codice sconto già utilizzato",
+      codeInactive: "La campagna di questo codice non è attiva",
+      codeNotYetValid: "Codice sconto non ancora valido",
+      codeExpired: "Codice sconto scaduto",
+      codeInvalid: "Codice sconto non valido",
+      codeIncomplete: "Completa il codice sconto o cancellalo",
+      codeValidationError: "Impossibile verificare il codice sconto",
+      currentCode: "Codice {{code}} ({{value}})",
+      toastCodeApplied: "Codice {{code}} applicato"
     },
     configDialog: {
       errorLoading: "Errore nel caricamento delle casse",
@@ -383,6 +396,7 @@ export const it = {
       orderConfirmed: "Ordine confermato!"
     },
     toast: {
+      discountCodeRejected: "Il codice sconto {{code}} non è più valido ed è stato rimosso dall'ordine",
       newOrder: "Nuovo ordine: {{displayCode}}",
       orderLoaded: "Ordine {{displayCode}} caricato con successo",
       orderLoadedToCart: "Ordine {{displayCode}} caricato nel carrello",

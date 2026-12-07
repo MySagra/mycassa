@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ExtendedCartItem, Category, Food, Ingredient, PaymentMethod, OrderDetailResponse } from '@/lib/api-types';
+import { ExtendedCartItem, Category, Food, Ingredient, PaymentMethod, OrderDetailResponse, AppliedDiscountCode } from '@/lib/api-types';
 import { DailyOrder } from '@/lib/cassa/types';
 import { CassaHeader } from '@/components/cassa/header/CassaHeader';
 import { CategorySidebar } from '@/components/cassa/sidebar/CategorySidebar';
@@ -42,7 +42,11 @@ export interface CassaLayoutProps {
     tableInputDisabled: boolean;
     paymentMethod: PaymentMethod | null;
     paidAmount: string;
+    /** Discount actually applied to the cart (never above its total) */
     appliedDiscount: number;
+    appliedDiscountCode: AppliedDiscountCode | null;
+    /** A discount (code or manual) is set, even if the cart is still empty */
+    discountActive: boolean;
     total: number;
     surcharges: number;
     change: number;
@@ -95,7 +99,7 @@ export function DesktopCassaLayout({
     categories, selectedCategoryId, onSelectCategory, loadingCategories,
     foods, loadingFoods, onAddToCart,
     cart, allIngredients, customer, table, displayCode, tableInputDisabled,
-    paymentMethod, paidAmount, appliedDiscount, total, surcharges, change,
+    paymentMethod, paidAmount, appliedDiscount, appliedDiscountCode, discountActive, total, surcharges, change,
     validationErrors, validationMessage,
     onUpdateCustomer, onUpdateTable, onUpdateDisplayCode, onLoadOrder, loadingOrder,
     onUpdateQuantity, onRemoveItem, onEditItem, onClearCart, onConfirmOrder, loadingConfirmOrder,
@@ -148,6 +152,8 @@ export function DesktopCassaLayout({
                         paymentMethod={paymentMethod}
                         paidAmount={paidAmount}
                         appliedDiscount={appliedDiscount}
+                        appliedDiscountCode={appliedDiscountCode}
+                        discountActive={discountActive}
                         total={total}
                         surcharges={surcharges}
                         change={change}

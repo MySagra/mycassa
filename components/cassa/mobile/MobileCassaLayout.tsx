@@ -40,7 +40,7 @@ export function MobileCassaLayout({
     user, onLogout, onSettingsClick, onGeneralClosure,
     categories, foods, onAddToCart,
     cart, allIngredients, customer, table, displayCode, tableInputDisabled,
-    paymentMethod, paidAmount, appliedDiscount, total, surcharges, change,
+    paymentMethod, paidAmount, appliedDiscount, appliedDiscountCode, discountActive, total, surcharges, change,
     validationErrors, validationMessage,
     onUpdateCustomer, onUpdateTable, onUpdateDisplayCode, onLoadOrder, loadingOrder,
     onUpdateQuantity, onRemoveItem, onEditItem, onClearCart, onConfirmOrder, loadingConfirmOrder,
@@ -229,6 +229,8 @@ export function MobileCassaLayout({
                     total={total}
                     surcharges={surcharges}
                     discount={appliedDiscount}
+                    discountCode={appliedDiscountCode}
+                    discountActive={discountActive}
                     paymentMethod={paymentMethod}
                     paidAmount={paidAmount}
                     change={change}

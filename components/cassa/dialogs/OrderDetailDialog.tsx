@@ -3,7 +3,8 @@ import { OrderDetailResponse } from '@/lib/api-types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { FileText, Printer } from 'lucide-react';
+import { FileText, Printer, TicketPercent } from 'lucide-react';
+import { getOrderDiscounts } from '@/lib/cassa/order-discounts';
 import { cn } from '@/lib/utils';
 import { ReprintDialog } from './ReprintDialog';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +22,7 @@ export function OrderDetailDialog({ order, open, loading, onClose, stationsMap }
     const [reprintOpen, setReprintOpen] = useState(false);
     const { t } = useTranslation();
     const { formatPrice, formatDateTime } = useSettings();
+    const discounts = order ? getOrderDiscounts(order) : null;
     return (
         <>
             <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
@@ -153,12 +155,43 @@ export function OrderDetailDialog({ order, open, loading, onClose, stationsMap }
                                                     {formatPrice(parseFloat(order.surcharge?.toString() || '0'))}
                                                 </div>
                                             </div>
-                                            <div className="flex items-center justify-between">
-                                                <div className="font-semibold">{t('orderDetailDialog.discount')}</div>
-                                                <div className="font-bold text-green-600 dark:text-green-500">
-                                                    {formatPrice(parseFloat(order.discount?.toString() || '0'))}
+                                            {!discounts!.usedCode ? (
+                                                <div className="flex items-center justify-between">
+                                                    <div className="font-semibold">{t('orderDetailDialog.discount')}</div>
+                                                    <div className="font-bold text-green-600 dark:text-green-500">
+                                                        {formatPrice(discounts!.total)}
+                                                    </div>
                                                 </div>
-                                            </div>
+                                            ) : (
+                                                <>
+                                                    {discounts!.manual > 0 && (
+                                                        <div className="flex items-center justify-between">
+                                                            <div className="font-semibold">{t('orderDetailDialog.manualDiscount')}</div>
+                                                            <div className="font-bold text-green-600 dark:text-green-500">
+                                                                {formatPrice(discounts!.manual)}
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <div className="font-semibold flex items-center gap-1.5 min-w-0">
+                                                            <TicketPercent className="h-3.5 w-3.5 shrink-0 text-green-600 dark:text-green-500" />
+                                                            <span className="truncate">
+                                                                {t('orderDetailDialog.codeDiscount')}
+                                                                {discounts!.code && (
+                                                                    <span className="ml-1 font-mono font-bold text-green-600 dark:text-green-500">{discounts!.code}</span>
+                                                                )}
+                                                                {discounts!.campaignName && (
+                                                                    <span className="ml-1 font-normal text-muted-foreground">({discounts!.campaignName})</span>
+                                                                )}
+                                                                :
+                                                            </span>
+                                                        </div>
+                                                        <div className="font-bold text-green-600 dark:text-green-500">
+                                                            {formatPrice(discounts!.campaign)}
+                                                        </div>
+                                                    </div>
+                                                </>
+                                            )}
                                         </div>
                                         <div className="flex items-center justify-between">
                                             <div className="text-2xl font-semibold">{t('orderDetailDialog.total')}</div>

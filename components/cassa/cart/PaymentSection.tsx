@@ -1,4 +1,4 @@
-import { PaymentMethod } from '@/lib/api-types';
+import { AppliedDiscountCode, PaymentMethod } from '@/lib/api-types';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,9 @@ interface PaymentSectionProps {
     total: number;
     surcharges: number;
     discount: number;
+    discountCode?: AppliedDiscountCode | null;
+    /** Shows the discount line as soon as a discount is set, even before anything is in the cart */
+    discountActive?: boolean;
     paymentMethod: PaymentMethod | null;
     paidAmount: string;
     change: number;
@@ -26,6 +29,8 @@ export function PaymentSection({
     total,
     surcharges,
     discount,
+    discountCode,
+    discountActive = false,
     paymentMethod,
     paidAmount,
     change,
@@ -61,9 +66,13 @@ export function PaymentSection({
                         </span>
                     </div>
                 )}
-                {discount > 0 && (
-                    <div className="flex items-center justify-between text-green-600 dark:text-green-500">
-                        <span>{t('payment.discount')}:</span>
+                {(discount > 0 || discountActive) && (
+                    <div className="flex items-center justify-between gap-2 text-green-600 dark:text-green-500">
+                        <span className="truncate">
+                            {t('payment.discount')}
+                            {discountCode && ` (${discountCode.code} · ${discountCode.type === 'PERCENT' ? `${discountCode.value}%` : formatPrice(discountCode.value)})`}
+                            :
+                        </span>
                         <span className="font-semibold">
                             -{formatPrice(discount)}
                         </span>

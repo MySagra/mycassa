@@ -2,6 +2,7 @@
 
 import { getAuthToken, AUTH_COOKIE_NAME } from '@/lib/auth';
 import { redirect } from 'next/navigation';
+import type { ValidateDiscountCodeResponse } from '@/lib/api-types';
 
 function isRedirectError(error: any) {
   return error && (
@@ -368,6 +369,7 @@ export async function createOrder(orderData: {
     userId: string;
     cashRegisterId: string;
     discount: number;
+    discountCode?: string;
   };
 }) {
   try {
@@ -398,6 +400,7 @@ export async function confirmOrder(orderData: {
   userId: string;
   cashRegisterId: string;
   discount: number;
+  discountCode?: string;
   customer?: string;
   table?: string;
   orderItems: Array<{
@@ -427,6 +430,29 @@ export async function confirmOrder(orderData: {
   } catch (error: any) {
     if (isRedirectError(error)) throw error;
     console.error('confirmOrder error:', error);
+    return { success: false as const, status: 0, error: error.message || 'Errore sconosciuto' };
+  }
+}
+
+export async function validateDiscountCode(code: string) {
+  try {
+    const headers = await authHeaders();
+    const response = await fetch(`${process.env.API_URL}/v1/discount-codes/${encodeURIComponent(code)}/validate`, {
+      method: 'GET',
+      headers,
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      return { success: false as const, status: response.status, ...errBody(errorData, 'Codice sconto non valido') };
+    }
+
+    const data: ValidateDiscountCodeResponse = await response.json();
+    return { success: true as const, data };
+  } catch (error: any) {
+    if (isRedirectError(error)) throw error;
+    console.error('validateDiscountCode error:', error);
     return { success: false as const, status: 0, error: error.message || 'Errore sconosciuto' };
   }
 }

@@ -1,4 +1,4 @@
-import { ExtendedCartItem, Ingredient, PaymentMethod } from '@/lib/api-types';
+import { AppliedDiscountCode, ExtendedCartItem, Ingredient, PaymentMethod } from '@/lib/api-types';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -21,6 +21,8 @@ interface CartSidebarProps {
     paymentMethod: PaymentMethod | null;
     paidAmount: string;
     appliedDiscount: number;
+    appliedDiscountCode: AppliedDiscountCode | null;
+    discountActive: boolean;
     total: number;
     surcharges: number;
     change: number;
@@ -55,6 +57,8 @@ export function CartSidebar({
     paymentMethod,
     paidAmount,
     appliedDiscount,
+    appliedDiscountCode,
+    discountActive,
     total,
     surcharges,
     change,
@@ -234,6 +238,8 @@ export function CartSidebar({
                 total={total}
                 surcharges={surcharges}
                 discount={appliedDiscount}
+                discountCode={appliedDiscountCode}
+                discountActive={discountActive}
                 paymentMethod={paymentMethod}
                 paidAmount={paidAmount}
                 change={change}

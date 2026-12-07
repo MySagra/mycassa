@@ -8,10 +8,11 @@ import { useTranslation, Trans } from 'react-i18next';
 import { subscribeSse, resolveSseEventType } from '@/lib/sse';
 import { toast } from 'sonner';
 import { getStations, getAllIngredients, getOrderByOrderId, confirmOrder as confirmOrderAction, createOrder, getTodayOrders, getAllTodayOrders, getFoodById, searchDailyOrders, searchAllDailyOrders, searchAdvancedDailyOrders, getOrderByCode, getCashRegisters, getPrinterById, generalClosure, cancelOrder as cancelOrderAction } from '@/actions/cashier';
+import type { AppliedDiscountCode } from '@/lib/api-types';
 import { logout as logoutAction } from '@/actions/auth';
 import { Category, Food, Ingredient, PaymentMethod, OrderDetailResponse, ExtendedCartItem } from '@/lib/api-types';
 import { DailyOrder } from '@/lib/cassa/types';
-import { calculateTotal, calculateTotalSurcharges, calculateChange } from '@/lib/cassa/calculations';
+import { calculateTotal, calculateTotalSurcharges, calculateChange, calculateDiscounts } from '@/lib/cassa/calculations';
 import { getOrderValidationMessage, paidAmountSchema } from '@/lib/cassa/validations';
 import { getOrderFieldsConfig, validateCustomer, validateTable, customerToSend, tableToSend } from '@/lib/cassa/order-fields';
 import { mergeCartItems } from '@/lib/cassa/cart-utils';
@@ -95,6 +96,7 @@ export default function CassaPage() {
     const [foodSearchQuery, setFoodSearchQuery] = useState('');
     const [openDiscountDialog, setOpenDiscountDialog] = useState(false);
     const [appliedDiscountAmount, setAppliedDiscountAmount] = useState<number>(0);
+    const [appliedDiscountCode, setAppliedDiscountCode] = useState<AppliedDiscountCode | null>(null);
     const [dailyOrders, setDailyOrders] = useState<DailyOrder[]>([]);
     const [loadingDailyOrders, setLoadingDailyOrders] = useState(false);
     const [viewingOrderDetail, setViewingOrderDetail] = useState<OrderDetailResponse | null>(null);
@@ -131,6 +133,7 @@ export default function CassaPage() {
             if (draft.paymentMethod) setPaymentMethod(draft.paymentMethod);
             if (draft.paidAmount) setPaidAmount(draft.paidAmount);
             if (draft.appliedDiscountAmount) setAppliedDiscountAmount(draft.appliedDiscountAmount);
+            if (draft.appliedDiscountCode) setAppliedDiscountCode(draft.appliedDiscountCode);
         } catch {}
     }, []);
 
@@ -138,10 +141,10 @@ export default function CassaPage() {
     useEffect(() => {
         try {
             sessionStorage.setItem(ORDER_DRAFT_KEY, JSON.stringify({
-                cart, customer, table, displayCode, paymentMethod, paidAmount, appliedDiscountAmount
+                cart, customer, table, displayCode, paymentMethod, paidAmount, appliedDiscountAmount, appliedDiscountCode
             }));
         } catch {}
-    }, [cart, customer, table, displayCode, paymentMethod, paidAmount, appliedDiscountAmount]);
+    }, [cart, customer, table, displayCode, paymentMethod, paidAmount, appliedDiscountAmount, appliedDiscountCode]);
 
     // Clear localStorage and logout on auth errors, redirecting to login with a reason code
     const handleAuthError = async (code?: string) => {
@@ -785,6 +788,7 @@ export default function CassaPage() {
         setTable('');
         setPaidAmount('');
         setAppliedDiscountAmount(0);
+        setAppliedDiscountCode(null);
         setPaymentMethod(null);
     };
 
@@ -795,6 +799,7 @@ export default function CassaPage() {
         setCustomer('');
         setTable('');
         setAppliedDiscountAmount(0);
+        setAppliedDiscountCode(null);
         // paidAmount and paymentMethod not cleared here — CartSidebar timer clears them when it expires
     };
 
@@ -1084,6 +1089,11 @@ export default function CassaPage() {
             // Merge cart items with same foodId and notes
             const mergedOrderItems = mergeCartItems(cart, allIngredients);
 
+            // Send the manual discount actually applied: it can't exceed what the code left of the cart
+            const manualDiscount = calculateDiscounts(
+                calculateTotal(cart, 0, allIngredients), appliedDiscountCode, appliedDiscountAmount
+            ).manual;
+
             // If displayCode exists, load the order to confirm it
             if (displayCode.trim()) {
                 const result = await getOrderByCode(displayCode.toUpperCase());
@@ -1100,7 +1110,8 @@ export default function CassaPage() {
                     paymentMethod: paymentMethod!,
                     userId: user?.id || '',
                     cashRegisterId: localStorage.getItem('selectedCashRegister') || '',
-                    discount: appliedDiscountAmount,
+                    discount: manualDiscount,
+                    discountCode: appliedDiscountCode?.code,
                     customer: effectiveCustomer !== originalCustomerFromOrder ? effectiveCustomer : undefined,
                     table: effectiveTable !== originalTableFromOrder ? effectiveTable : undefined,
                     orderItems: mergedOrderItems,
@@ -1132,7 +1143,8 @@ export default function CassaPage() {
                         paymentMethod: paymentMethod!,
                         userId: user?.id || '',
                         cashRegisterId: localStorage.getItem('selectedCashRegister') || '',
-                        discount: appliedDiscountAmount,
+                        discount: manualDiscount,
+                        discountCode: appliedDiscountCode?.code,
                     }
                 });
 
@@ -1197,6 +1209,14 @@ export default function CassaPage() {
                 if (handled) return;
             }
 
+            // The discount code was redeemed elsewhere, expired or disabled after it was validated:
+            // drop it so the operator can confirm without it or enter another one
+            if (appliedDiscountCode && error instanceof ApiError && /discount (code|campaign)/i.test(error.message)) {
+                setAppliedDiscountCode(null);
+                if (!isMobile) toast.error(t('toast.discountCodeRejected', { code: appliedDiscountCode.code }));
+                return;
+            }
+
             console.error('Error confirming order:', error);
             const message = error instanceof ApiError ? error.message : t('toast.orderConfirmed');
             if (!isMobile) toast.error(message);
@@ -1241,7 +1261,10 @@ export default function CassaPage() {
         );
     }
 
-    const total = calculateTotal(cart, appliedDiscountAmount, allIngredients);
+    // The code discount is applied first on the gross total, then the manual one (as the server does)
+    const grossTotal = calculateTotal(cart, 0, allIngredients);
+    const totalDiscount = calculateDiscounts(grossTotal, appliedDiscountCode, appliedDiscountAmount).total;
+    const total = calculateTotal(cart, totalDiscount, allIngredients);
     const surcharges = calculateTotalSurcharges(cart, allIngredients);
     const change = calculateChange(total, parseFloat(paidAmount) || 0);
     const resolvedFields = resolveWithDefaults(customer, table);
@@ -1277,7 +1300,9 @@ export default function CassaPage() {
         tableInputDisabled: table === 'NO_TABLE_PRESET',
         paymentMethod,
         paidAmount,
-        appliedDiscount: appliedDiscountAmount,
+        appliedDiscount: totalDiscount,
+        appliedDiscountCode,
+        discountActive: appliedDiscountCode !== null || appliedDiscountAmount > 0,
         total,
         surcharges,
         change,
@@ -1353,11 +1378,18 @@ export default function CassaPage() {
 
             <DiscountDialog
                 open={openDiscountDialog}
-                currentDiscount={appliedDiscountAmount}
-                orderTotal={calculateTotal(cart, 0, allIngredients)}
+                currentDiscount={totalDiscount}
+                currentDiscountCode={appliedDiscountCode}
                 onClose={() => setOpenDiscountDialog(false)}
-                onApply={setAppliedDiscountAmount}
-                onRemove={() => setAppliedDiscountAmount(0)}
+                onApply={(amount, discountCode) => {
+                    setAppliedDiscountAmount(amount);
+                    setAppliedDiscountCode(discountCode);
+                }}
+                onCodeChange={setAppliedDiscountCode}
+                onRemove={() => {
+                    setAppliedDiscountAmount(0);
+                    setAppliedDiscountCode(null);
+                }}
             />
 
             {!isMobile && (

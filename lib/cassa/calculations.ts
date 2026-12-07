@@ -1,4 +1,26 @@
-import { ExtendedCartItem, Ingredient } from '@/lib/api-types';
+import { AppliedDiscountCode, ExtendedCartItem, Ingredient } from '@/lib/api-types';
+
+/**
+ * Amount discounted by a discount code, mirroring the server: applied on the whole
+ * order (items + surcharges), rounded to cents and never above the order total
+ */
+export function calculateCodeDiscount(grossTotal: number, discountCode: AppliedDiscountCode | null): number {
+    if (!discountCode || grossTotal <= 0) return 0;
+    const amount = discountCode.type === 'PERCENT'
+        ? Math.round(grossTotal * discountCode.value) / 100
+        : discountCode.value;
+    return Math.min(Math.round(amount * 100) / 100, grossTotal);
+}
+
+/**
+ * Discounts actually applied to the cart: the code first, then the manual one on what is left,
+ * so that together they never exceed the order total (e.g. an 8 € discount on a 5 € cart is 5 €)
+ */
+export function calculateDiscounts(grossTotal: number, discountCode: AppliedDiscountCode | null, manualDiscount: number) {
+    const code = calculateCodeDiscount(grossTotal, discountCode);
+    const manual = Math.round(Math.min(manualDiscount, Math.max(0, grossTotal - code)) * 100) / 100;
+    return { code, manual, total: code + manual };
+}
 
 /**
  * Calculate the total price of the cart including surcharges and discounts

@@ -141,6 +141,8 @@ export const en = {
       subtotal: "Subtotal:",
       totalSurcharges: "Total surcharges:",
       discount: "Discount:",
+      manualDiscount: "Manual discount:",
+      codeDiscount: "Discount code",
       total: "Total:",
       cashRegister: "Register:",
       operator: "Operator:",
@@ -169,7 +171,6 @@ export const en = {
     discountDialog: {
       toastApplied: "Discount of {{amount}} applied",
       toastRemoved: "Discount removed",
-      discountCapped: "Discount reduced to {{amount}} (equals the order total)",
       title: "Apply Discount",
       description: "Enter the discount amount to apply to the order total",
       discountLabel: "Discount ({{currency}})",
@@ -177,7 +178,19 @@ export const en = {
       currentDiscount: "Currently applied discount:",
       cancel: "Cancel",
       removeDiscount: "Remove Discount",
-      apply: "Apply Discount"
+      apply: "Apply Discount",
+      codeLabel: "Discount code",
+      codeValid: "{{campaign}}: {{value}} off",
+      codeNotFound: "Discount code not found",
+      codeAlreadyRedeemed: "Discount code already used",
+      codeInactive: "This code's campaign is not active",
+      codeNotYetValid: "Discount code not valid yet",
+      codeExpired: "Discount code expired",
+      codeInvalid: "Invalid discount code",
+      codeIncomplete: "Complete the discount code or clear it",
+      codeValidationError: "Unable to check the discount code",
+      currentCode: "Code {{code}} ({{value}})",
+      toastCodeApplied: "Code {{code}} applied"
     },
     configDialog: {
       errorLoading: "Error loading registers",
@@ -383,6 +396,7 @@ export const en = {
       orderConfirmed: "Order confirmed!"
     },
     toast: {
+      discountCodeRejected: "Discount code {{code}} is no longer valid and was removed from the order",
       newOrder: "New order: {{displayCode}}",
       orderLoaded: "Order {{displayCode}} loaded successfully",
       orderLoadedToCart: "Order {{displayCode}} loaded in cart",
