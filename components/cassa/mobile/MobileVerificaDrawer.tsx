@@ -4,11 +4,16 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import { Toggle } from '@/components/ui/toggle';
 import { Button } from '@/components/ui/button';
-import { Check, CheckCheck, Search } from 'lucide-react';
+import { Check, CheckCheck, Search, SlidersHorizontal } from 'lucide-react';
 import { DailyOrder } from '@/lib/cassa/types';
 import { DailyOrderCard } from '@/components/cassa/daily-orders/DailyOrderCard';
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { Category } from '@/lib/api-types';
+import { cn } from '@/lib/utils';
+import { countActiveFilters, toOrdersMenu, type AdvancedOrderFilters } from '@/lib/cassa/advanced-filters';
+import { DailyOrdersAdvancedSearchDialog } from '@/components/cassa/daily-orders/DailyOrdersAdvancedSearchDialog';
+import { AdvancedFiltersSummary } from '@/components/cassa/daily-orders/AdvancedFiltersSummary';
 
 interface MobileVerificaDrawerProps {
     open: boolean;
@@ -22,6 +27,11 @@ interface MobileVerificaDrawerProps {
     onLoadToCart: (order: DailyOrder) => void;
     onCancelOrder: (orderId: string) => void;
     onToggleAllOrders: () => void;
+    categories: Category[];
+    advancedFilters: AdvancedOrderFilters | null;
+    advancedDialogFilters: AdvancedOrderFilters;
+    onApplyAdvanced: (filters: AdvancedOrderFilters) => void;
+    onClearAdvanced: () => void;
 }
 
 export function MobileVerificaDrawer({
@@ -36,9 +46,17 @@ export function MobileVerificaDrawer({
     onLoadToCart,
     onCancelOrder,
     onToggleAllOrders,
+    categories,
+    advancedFilters,
+    advancedDialogFilters,
+    onApplyAdvanced,
+    onClearAdvanced,
 }: MobileVerificaDrawerProps) {
     const { t } = useTranslation();
     const [localInput, setLocalInput] = useState(searchQuery);
+    const [advancedOpen, setAdvancedOpen] = useState(false);
+    const menu = useMemo(() => toOrdersMenu(categories), [categories]);
+    const advancedCount = advancedFilters ? countActiveFilters(advancedFilters) : 0;
 
     const handleSearch = () => {
         onSearchChange(localInput);
@@ -68,6 +86,23 @@ export function MobileVerificaDrawer({
                     >
                         <Search className="h-4 w-4" />
                     </Button>
+                    <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => setAdvancedOpen(true)}
+                        aria-label={t('dailyOrders.advButton')}
+                        className={cn(
+                            'relative shrink-0 cursor-pointer text-primary hover:text-primary',
+                            advancedFilters && 'border-primary/50 bg-primary/10 hover:bg-primary/15',
+                        )}
+                    >
+                        <SlidersHorizontal className="h-4 w-4" />
+                        {advancedCount > 0 && (
+                            <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold tabular-nums text-primary-foreground ring-2 ring-background">
+                                {advancedCount}
+                            </span>
+                        )}
+                    </Button>
                     <Toggle
                         variant="outline"
                         pressed={showAllOrders}
@@ -82,6 +117,28 @@ export function MobileVerificaDrawer({
                         )}
                     </Toggle>
                 </div>
+
+                {advancedFilters && (
+                    <AdvancedFiltersSummary
+                        className="px-4 pb-3 shrink-0"
+                        filters={advancedFilters}
+                        menu={menu}
+                        onEdit={() => setAdvancedOpen(true)}
+                        onClear={onClearAdvanced}
+                    />
+                )}
+
+                <DailyOrdersAdvancedSearchDialog
+                    open={advancedOpen}
+                    onOpenChange={setAdvancedOpen}
+                    filters={advancedDialogFilters}
+                    menu={menu}
+                    onApply={(filters) => {
+                        // Advanced filters replace the plain search
+                        setLocalInput('');
+                        onApplyAdvanced(filters);
+                    }}
+                />
 
                 <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-3 pt-3">
                     {orders.length === 0 ? (

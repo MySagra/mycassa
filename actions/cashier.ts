@@ -2,6 +2,7 @@
 
 import { getAuthToken, AUTH_COOKIE_NAME } from '@/lib/auth';
 import { redirect } from 'next/navigation';
+import type { ValidateDiscountCodeResponse } from '@/lib/api-types';
 
 function isRedirectError(error: any) {
   return error && (
@@ -295,6 +296,65 @@ export async function searchAllDailyOrders(searchValue: string) {
   }
 }
 
+const ADVANCED_STATUSES = ['PENDING', 'CONFIRMED', 'PARTIAL', 'COMPLETED', 'PICKED_UP', 'CANCELLED'];
+const ADVANCED_SORT_FIELDS = ['createdAt', 'confirmedAt', 'completedAt'];
+const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * Advanced search over today's orders (same filters as the admin panel, no date picker).
+ * With no status chosen it follows the sidebar toggle: pending only, or every order.
+ */
+export async function searchAdvancedDailyOrders(
+  filters: {
+    displayCode?: string;
+    ticketNumber?: string;
+    status?: string[];
+    food?: string[];
+    category?: string[];
+    onlyDiscounted?: boolean;
+    sortBy?: string;
+  },
+  showAllOrders: boolean,
+) {
+  const { dateFrom, dateTo } = getDailyOrderDateRange();
+
+  const params = new URLSearchParams({ page: '1', limit: '20' });
+  const code = (filters.displayCode ?? '').trim().toUpperCase();
+  if (/^[A-Z0-9]{3,5}$/.test(code)) params.set('displayCode', code);
+  const ticket = (filters.ticketNumber ?? '').trim();
+  if (/^[1-9]\d*$/.test(ticket)) params.set('ticketNumber', ticket);
+
+  const status = (filters.status ?? []).filter((s) => ADVANCED_STATUSES.includes(s));
+  if (status.length > 0) status.forEach((s) => params.append('status', s));
+  else if (!showAllOrders) params.set('status', 'PENDING');
+
+  (filters.food ?? []).filter((id) => SAFE_ID_RE.test(id)).forEach((id) => params.append('food', id));
+  (filters.category ?? []).filter((id) => SAFE_ID_RE.test(id)).forEach((id) => params.append('category', id));
+  if (filters.onlyDiscounted) params.set('onlyDiscounted', 'true');
+  params.set('sortBy', filters.sortBy && ADVANCED_SORT_FIELDS.includes(filters.sortBy) ? filters.sortBy : 'createdAt');
+
+  try {
+    const headers = await authHeaders();
+    // dateFrom/dateTo are already URL-encoded
+    const response = await fetch(`${process.env.API_URL}/v1/orders?${params.toString()}&dateFrom=${dateFrom}&dateTo=${dateTo}`, {
+      headers,
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      return { success: false as const, status: response.status, ...errBody(errorData, 'Errore nella ricerca avanzata degli ordini') };
+    }
+
+    const data = (await response.json()).data;
+    return { success: true as const, data };
+  } catch (error: any) {
+    if (isRedirectError(error)) throw error;
+    console.error('searchAdvancedDailyOrders error:', error);
+    return { success: false as const, status: 0, error: error.message || 'Errore sconosciuto' };
+  }
+}
+
 export async function createOrder(orderData: {
   table: string;
   customer: string;
@@ -309,6 +369,7 @@ export async function createOrder(orderData: {
     userId: string;
     cashRegisterId: string;
     discount: number;
+    discountCode?: string;
   };
 }) {
   try {
@@ -339,6 +400,7 @@ export async function confirmOrder(orderData: {
   userId: string;
   cashRegisterId: string;
   discount: number;
+  discountCode?: string;
   customer?: string;
   table?: string;
   orderItems: Array<{
@@ -368,6 +430,29 @@ export async function confirmOrder(orderData: {
   } catch (error: any) {
     if (isRedirectError(error)) throw error;
     console.error('confirmOrder error:', error);
+    return { success: false as const, status: 0, error: error.message || 'Errore sconosciuto' };
+  }
+}
+
+export async function validateDiscountCode(code: string) {
+  try {
+    const headers = await authHeaders();
+    const response = await fetch(`${process.env.API_URL}/v1/discount-codes/${encodeURIComponent(code)}/validate`, {
+      method: 'GET',
+      headers,
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      return { success: false as const, status: response.status, ...errBody(errorData, 'Codice sconto non valido') };
+    }
+
+    const data: ValidateDiscountCodeResponse = await response.json();
+    return { success: true as const, data };
+  } catch (error: any) {
+    if (isRedirectError(error)) throw error;
+    console.error('validateDiscountCode error:', error);
     return { success: false as const, status: 0, error: error.message || 'Errore sconosciuto' };
   }
 }
@@ -464,13 +549,17 @@ export async function getPrinterById(printerId: string) {
   }
 }
 
-export async function generalClosure(cashRegisterId: string) {
+export async function generalClosure(cashRegisterId: string, range?: { from: string; to: string }) {
   try {
     const headers = await authHeaders();
     const response = await fetch(`${process.env.API_URL}/v1/reports/general-closure`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ cashRegister: cashRegisterId }),
+      // Without a range the backend prints the standard daily closure (from 7:00 to now)
+      body: JSON.stringify({
+        cashRegister: cashRegisterId,
+        ...(range && { from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString() }),
+      }),
     });
 
     if (!response.ok) {

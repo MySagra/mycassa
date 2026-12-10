@@ -4,10 +4,16 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { DailyOrder } from '@/lib/cassa/types';
 import { DailyOrderCard } from './DailyOrderCard';
 import { Button } from '@/components/ui/button';
-import { ArrowLeftRight, Search, X } from 'lucide-react';
+import { ArrowLeftRight, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useEnv } from '@/lib/contexts/EnvContext';
-import { useState } from 'react';
+import { useSettings } from '@/lib/contexts/SettingsContext';
+import { useMemo, useState } from 'react';
+import type { Category } from '@/lib/api-types';
+import { cn } from '@/lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { countActiveFilters, toOrdersMenu, type AdvancedOrderFilters } from '@/lib/cassa/advanced-filters';
+import { DailyOrdersAdvancedSearchDialog } from './DailyOrdersAdvancedSearchDialog';
+import { AdvancedFiltersSummary } from './AdvancedFiltersSummary';
 
 interface DailyOrdersSidebarProps {
     orders: DailyOrder[];
@@ -20,6 +26,13 @@ interface DailyOrdersSidebarProps {
     onCancelOrder: (orderId: string) => void;
     onToggleAllOrders: () => void;
     onClose: () => void;
+    categories: Category[];
+    /** Advanced filters currently applied (null = plain search / no filter) */
+    advancedFilters: AdvancedOrderFilters | null;
+    /** Filters the dialog opens with: the applied ones, or the last submitted */
+    advancedDialogFilters: AdvancedOrderFilters;
+    onApplyAdvanced: (filters: AdvancedOrderFilters) => void;
+    onClearAdvanced: () => void;
 }
 
 export function DailyOrdersSidebar({
@@ -33,10 +46,19 @@ export function DailyOrdersSidebar({
     onCancelOrder,
     onToggleAllOrders,
     onClose,
+    categories,
+    advancedFilters,
+    advancedDialogFilters,
+    onApplyAdvanced,
+    onClearAdvanced,
 }: DailyOrdersSidebarProps) {
     const { t } = useTranslation();
-    const { showNumbers } = useEnv();
+    const showNumbers = useSettings().settings.settings.tickets.showNumbers;
     const [localInput, setLocalInput] = useState(searchQuery);
+    const [advancedOpen, setAdvancedOpen] = useState(false);
+    const menu = useMemo(() => toOrdersMenu(categories), [categories]);
+    const advancedActive = advancedFilters !== null;
+    const advancedCount = advancedFilters ? countActiveFilters(advancedFilters) : 0;
 
     const handleSearch = () => {
         onSearchChange(localInput);
@@ -94,8 +116,52 @@ export function DailyOrdersSidebar({
                         >
                             <Search className="h-4 w-4" />
                         </Button>
+                        {/* Advanced search */}
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    size="icon"
+                                    onClick={() => setAdvancedOpen(true)}
+                                    aria-label={t('dailyOrders.advButton')}
+                                    className={cn(
+                                        'relative shrink-0 cursor-pointer text-primary hover:text-primary',
+                                        advancedActive && 'border-primary/50 bg-primary/10 hover:bg-primary/15',
+                                    )}
+                                >
+                                    <SlidersHorizontal className="h-4 w-4" />
+                                    {advancedActive && advancedCount > 0 && (
+                                        <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold tabular-nums text-primary-foreground ring-2 ring-background">
+                                            {advancedCount}
+                                        </span>
+                                    )}
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t('dailyOrders.advButton')}</TooltipContent>
+                        </Tooltip>
                     </div>
+                    {/* Active advanced filters summary */}
+                    {advancedFilters && (
+                        <AdvancedFiltersSummary
+                            className="mt-3"
+                            filters={advancedFilters}
+                            menu={menu}
+                            onEdit={() => setAdvancedOpen(true)}
+                            onClear={onClearAdvanced}
+                        />
+                    )}
                 </div>
+                <DailyOrdersAdvancedSearchDialog
+                    open={advancedOpen}
+                    onOpenChange={setAdvancedOpen}
+                    filters={advancedDialogFilters}
+                    menu={menu}
+                    onApply={(filters) => {
+                        // Advanced filters replace the plain search
+                        setLocalInput('');
+                        onApplyAdvanced(filters);
+                    }}
+                />
             </div>
 
             <ScrollArea className="flex-1 h-full bg-background/60 pb-16 overflow-y-auto">

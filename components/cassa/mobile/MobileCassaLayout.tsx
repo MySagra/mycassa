@@ -33,13 +33,14 @@ import { CassaLayoutProps } from '@/components/cassa/desktop/DesktopCassaLayout'
 import { calculateIngredientSurcharge } from '@/lib/cassa/calculations';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
+import { useSettings } from '@/lib/contexts/SettingsContext';
 
 export function MobileCassaLayout({
     theme, onThemeToggle, cashRegisterName, cashRegisterId, cashRegisterInvalid, foodSearchQuery, onFoodSearchChange,
     user, onLogout, onSettingsClick, onGeneralClosure,
     categories, foods, onAddToCart,
-    cart, allIngredients, customer, table, displayCode, enableTableInput, requireCustomer, tableInputDisabled,
-    paymentMethod, paidAmount, appliedDiscount, total, surcharges, change,
+    cart, allIngredients, customer, table, displayCode, tableInputDisabled,
+    paymentMethod, paidAmount, appliedDiscount, appliedDiscountCode, discountActive, total, surcharges, change,
     validationErrors, validationMessage,
     onUpdateCustomer, onUpdateTable, onUpdateDisplayCode, onLoadOrder, loadingOrder,
     onUpdateQuantity, onRemoveItem, onEditItem, onClearCart, onConfirmOrder, loadingConfirmOrder,
@@ -47,6 +48,7 @@ export function MobileCassaLayout({
     editingItem, onSaveEditedItem, onClearEditingItem,
     dailyOrders, searchQuery, loadingDailyOrders, showAllOrders,
     onSearchChange, onViewDetail, onLoadToCart, onCancelOrder, onToggleAllOrders,
+    advancedFilters, advancedDialogFilters, onApplyAdvanced, onClearAdvanced,
     viewingOrderDetail, loadingOrderDetail, onCloseOrderDetail,
 }: CassaLayoutProps) {
     const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
@@ -57,6 +59,7 @@ export function MobileCassaLayout({
     const [orderSuccess, setOrderSuccess] = useState(false);
     const wasConfirmingRef = useRef(false);
     const { t } = useTranslation();
+    const { formatPrice } = useSettings();
 
     useEffect(() => {
         if (editingItem !== null) setCartDrawerOpen(false);
@@ -101,8 +104,6 @@ export function MobileCassaLayout({
                     displayCode={displayCode}
                     customer={customer}
                     table={table}
-                    enableTableInput={enableTableInput}
-                    requireCustomer={requireCustomer}
                     tableInputDisabled={tableInputDisabled}
                     validationErrors={validationErrors}
                     onUpdateDisplayCode={onUpdateDisplayCode}
@@ -180,7 +181,7 @@ export function MobileCassaLayout({
                                                                 )}
                                                             </div>
                                                             <span className="text-sm font-bold shrink-0 text-amber-500">
-                                                                {lineTotal.toFixed(2)} €
+                                                                {formatPrice(lineTotal)}
                                                             </span>
                                                         </div>
                                                     );
@@ -228,6 +229,8 @@ export function MobileCassaLayout({
                     total={total}
                     surcharges={surcharges}
                     discount={appliedDiscount}
+                    discountCode={appliedDiscountCode}
+                    discountActive={discountActive}
                     paymentMethod={paymentMethod}
                     paidAmount={paidAmount}
                     change={change}
@@ -371,6 +374,11 @@ export function MobileCassaLayout({
                 onLoadToCart={onLoadToCart}
                 onCancelOrder={onCancelOrder}
                 onToggleAllOrders={onToggleAllOrders}
+                categories={categories}
+                advancedFilters={advancedFilters}
+                advancedDialogFilters={advancedDialogFilters}
+                onApplyAdvanced={onApplyAdvanced}
+                onClearAdvanced={onClearAdvanced}
             />
 
             <MobileOrderDetailDrawer
