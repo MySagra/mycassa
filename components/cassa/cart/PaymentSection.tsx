@@ -1,15 +1,19 @@
-import { PaymentMethod } from '@/lib/api-types';
+import { AppliedDiscountCode, PaymentMethod } from '@/lib/api-types';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { CreditCard, Banknote, Calculator } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useSettings } from '@/lib/contexts/SettingsContext';
 
 interface PaymentSectionProps {
     total: number;
     surcharges: number;
     discount: number;
+    discountCode?: AppliedDiscountCode | null;
+    /** Shows the discount line as soon as a discount is set, even before anything is in the cart */
+    discountActive?: boolean;
     paymentMethod: PaymentMethod | null;
     paidAmount: string;
     change: number;
@@ -25,6 +29,8 @@ export function PaymentSection({
     total,
     surcharges,
     discount,
+    discountCode,
+    discountActive = false,
     paymentMethod,
     paidAmount,
     change,
@@ -38,6 +44,7 @@ export function PaymentSection({
     const displayTotal = previousTotal ?? total ?? 0;
     const displayChange = (parseFloat(paidAmount.replace(',', '.')) || 0) - (displayTotal || 0);
     const { t } = useTranslation();
+    const { formatPrice, currencySymbol } = useSettings();
 
     return (
         <div className="space-y-2 p-4 pt-1.5">
@@ -47,7 +54,7 @@ export function PaymentSection({
                     <div className="flex items-center justify-between text-muted-foreground">
                         <span>{t('payment.subtotal')}:</span>
                         <span className="font-semibold">
-                            {(total - surcharges + discount).toFixed(2)} €
+                            {formatPrice(total - surcharges + discount)}
                         </span>
                     </div>
                 )}
@@ -55,15 +62,19 @@ export function PaymentSection({
                     <div className="flex items-center justify-between text-amber-600 dark:text-amber-500">
                         <span>{t('payment.surcharges')}:</span>
                         <span className="font-semibold">
-                            +{surcharges.toFixed(2)} €
+                            +{formatPrice(surcharges)}
                         </span>
                     </div>
                 )}
-                {discount > 0 && (
-                    <div className="flex items-center justify-between text-green-600 dark:text-green-500">
-                        <span>{t('payment.discount')}:</span>
+                {(discount > 0 || discountActive) && (
+                    <div className="flex items-center justify-between gap-2 text-green-600 dark:text-green-500">
+                        <span className="truncate">
+                            {t('payment.discount')}
+                            {discountCode && ` (${discountCode.code} · ${discountCode.type === 'PERCENT' ? `${discountCode.value}%` : formatPrice(discountCode.value)})`}
+                            :
+                        </span>
                         <span className="font-semibold">
-                            -{discount.toFixed(2)} €
+                            -{formatPrice(discount)}
                         </span>
                     </div>
                 )}
@@ -74,7 +85,7 @@ export function PaymentSection({
                     {previousTotal !== null ? t('payment.lastOrderTotal') : t('payment.total')}:
                 </span>
                 <span className="text-2xl font-bold text-amber-500 select-none">
-                    {displayTotal.toFixed(2)} €
+                    {formatPrice(displayTotal)}
                 </span>
             </div>
 
@@ -102,7 +113,7 @@ export function PaymentSection({
                                     className={`text-right pr-8 ${validationErrors.paidAmount ? 'border-red-500' : ''}`}
                                 />
                                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground select-none">
-                                    €
+                                    {currencySymbol}
                                 </span>
                             </div>
                             {validationErrors.paidAmount && (
@@ -113,7 +124,7 @@ export function PaymentSection({
                             <span className="text-base font-medium select-none">{t('payment.change')}</span>
                             <div className='w-full h-full flex place-content-end items-center select-none'>
                                 <span className={`text-2xl font-bold ${displayChange >= 0 ? 'text-green-600 dark:text-green-500' : 'text-red-600 dark:text-red-500'}`}>
-                                    {displayChange.toFixed(2)} €
+                                    {formatPrice(displayChange)}
                                 </span>
                             </div>
                         </div>

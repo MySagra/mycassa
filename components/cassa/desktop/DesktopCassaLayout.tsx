@@ -1,13 +1,15 @@
 'use client';
 
 import React from 'react';
-import { ExtendedCartItem, Category, Food, Ingredient, PaymentMethod, OrderDetailResponse } from '@/lib/api-types';
+import { ExtendedCartItem, Category, Food, Ingredient, PaymentMethod, OrderDetailResponse, AppliedDiscountCode } from '@/lib/api-types';
 import { DailyOrder } from '@/lib/cassa/types';
 import { CassaHeader } from '@/components/cassa/header/CassaHeader';
 import { CategorySidebar } from '@/components/cassa/sidebar/CategorySidebar';
 import { FoodGrid } from '@/components/cassa/food/FoodGrid';
 import { CartSidebar } from '@/components/cassa/cart/CartSidebar';
 import { DailyOrdersSidebar } from '@/components/cassa/daily-orders/DailyOrdersSidebar';
+import type { AdvancedOrderFilters } from '@/lib/cassa/advanced-filters';
+import type { ClosureRange } from '@/components/cassa/dialogs/GeneralClosureDialog';
 
 export interface CassaLayoutProps {
     // Header
@@ -21,7 +23,7 @@ export interface CassaLayoutProps {
     user: { username: string; role: string } | undefined;
     onLogout: () => void;
     onSettingsClick: () => void;
-    onGeneralClosure: () => void;
+    onGeneralClosure: (range: ClosureRange) => void;
     // Categories
     categories: Category[];
     selectedCategoryId: number | null;
@@ -37,12 +39,14 @@ export interface CassaLayoutProps {
     customer: string;
     table: string;
     displayCode: string;
-    enableTableInput: boolean;
-    requireCustomer: boolean;
     tableInputDisabled: boolean;
     paymentMethod: PaymentMethod | null;
     paidAmount: string;
+    /** Discount actually applied to the cart (never above its total) */
     appliedDiscount: number;
+    appliedDiscountCode: AppliedDiscountCode | null;
+    /** A discount (code or manual) is set, even if the cart is still empty */
+    discountActive: boolean;
     total: number;
     surcharges: number;
     change: number;
@@ -79,6 +83,10 @@ export interface CassaLayoutProps {
     onLoadToCart: (order: DailyOrder) => void;
     onCancelOrder: (orderId: string) => void;
     onToggleAllOrders: () => void;
+    advancedFilters: AdvancedOrderFilters | null;
+    advancedDialogFilters: AdvancedOrderFilters;
+    onApplyAdvanced: (filters: AdvancedOrderFilters) => void;
+    onClearAdvanced: () => void;
     // Order detail (mobile uses its own drawer)
     viewingOrderDetail: OrderDetailResponse | null;
     loadingOrderDetail: boolean;
@@ -90,8 +98,8 @@ export function DesktopCassaLayout({
     user, onLogout, onSettingsClick, onGeneralClosure,
     categories, selectedCategoryId, onSelectCategory, loadingCategories,
     foods, loadingFoods, onAddToCart,
-    cart, allIngredients, customer, table, displayCode, enableTableInput, requireCustomer, tableInputDisabled,
-    paymentMethod, paidAmount, appliedDiscount, total, surcharges, change,
+    cart, allIngredients, customer, table, displayCode, tableInputDisabled,
+    paymentMethod, paidAmount, appliedDiscount, appliedDiscountCode, discountActive, total, surcharges, change,
     validationErrors, validationMessage,
     onUpdateCustomer, onUpdateTable, onUpdateDisplayCode, onLoadOrder, loadingOrder,
     onUpdateQuantity, onRemoveItem, onEditItem, onClearCart, onConfirmOrder, loadingConfirmOrder,
@@ -99,6 +107,7 @@ export function DesktopCassaLayout({
     showDailyOrders, onToggleDailyOrders, cartScrollRef,
     dailyOrders, searchQuery, loadingDailyOrders, showAllOrders,
     onSearchChange, onViewDetail, onLoadToCart, onCancelOrder, onToggleAllOrders,
+    advancedFilters, advancedDialogFilters, onApplyAdvanced, onClearAdvanced,
 }: CassaLayoutProps) {
     return (
         <div className="flex h-screen pt-16 bg-background">
@@ -139,12 +148,12 @@ export function DesktopCassaLayout({
                         customer={customer}
                         table={table}
                         displayCode={displayCode}
-                        enableTableInput={enableTableInput}
-                        requireCustomer={requireCustomer}
                         tableInputDisabled={tableInputDisabled}
                         paymentMethod={paymentMethod}
                         paidAmount={paidAmount}
                         appliedDiscount={appliedDiscount}
+                        appliedDiscountCode={appliedDiscountCode}
+                        discountActive={discountActive}
                         total={total}
                         surcharges={surcharges}
                         change={change}
@@ -180,6 +189,11 @@ export function DesktopCassaLayout({
                             onCancelOrder={onCancelOrder}
                             onToggleAllOrders={onToggleAllOrders}
                             onClose={onToggleDailyOrders}
+                            categories={categories}
+                            advancedFilters={advancedFilters}
+                            advancedDialogFilters={advancedDialogFilters}
+                            onApplyAdvanced={onApplyAdvanced}
+                            onClearAdvanced={onClearAdvanced}
                         />
                     )}
                 </div>

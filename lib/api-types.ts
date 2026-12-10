@@ -129,6 +129,12 @@ export interface OrderDetailResponse {
   status: 'PENDING' | 'CONFIRMED' | 'COMPLETED' | 'PICKED_UP' | 'CANCELLED';
   paymentMethod?: PaymentMethod;
   discount?: number;
+  /** Discount applied by the operator */
+  manualDiscount?: string | number;
+  /** Discount given by the redeemed discount code */
+  campaignDiscount?: string | number;
+  /** Discount code redeemed on the order, null when none */
+  discountCode?: OrderDiscountCode | null;
   surcharge?: number;
   ticketNumber?: number | null;
   createdAt: string;
@@ -238,3 +244,36 @@ export const API_ENDPOINTS = {
     REVENUE: '/v1/stats/revenue',
   },
 } as const;
+
+// Discount codes
+export type DiscountType = 'FIXED' | 'PERCENT';
+
+export interface ValidateDiscountCodeResponse {
+  code: string;
+  campaign: {
+    id: string;
+    name: string;
+    type: DiscountType;
+    value: string;
+    validTo: string | null;
+  };
+}
+
+/** Discount code validated in the cash desk, redeemed by the server when the order is confirmed */
+export interface AppliedDiscountCode {
+  code: string;
+  campaignName: string;
+  type: DiscountType;
+  value: number;
+}
+
+/** Discount code redeemed on an order (AppliedDiscountCode in the core) */
+export interface OrderDiscountCode {
+  code: string;
+  campaign: {
+    id: string;
+    name: string;
+    type: DiscountType;
+    value: string;
+  };
+}

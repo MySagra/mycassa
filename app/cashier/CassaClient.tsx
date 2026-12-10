@@ -1,18 +1,20 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from 'next-themes';
-import { useTranslation } from 'react-i18next';
+import { useTranslation, Trans } from 'react-i18next';
 import { subscribeSse, resolveSseEventType } from '@/lib/sse';
 import { toast } from 'sonner';
-import { getStations, getAllIngredients, getOrderByOrderId, confirmOrder as confirmOrderAction, createOrder, getTodayOrders, getAllTodayOrders, getFoodById, searchDailyOrders, searchAllDailyOrders, getOrderByCode, getCashRegisters, getPrinterById, generalClosure, cancelOrder as cancelOrderAction } from '@/actions/cashier';
+import { getStations, getAllIngredients, getOrderByOrderId, confirmOrder as confirmOrderAction, createOrder, getTodayOrders, getAllTodayOrders, getFoodById, searchDailyOrders, searchAllDailyOrders, searchAdvancedDailyOrders, getOrderByCode, getCashRegisters, getPrinterById, generalClosure, cancelOrder as cancelOrderAction } from '@/actions/cashier';
+import type { AppliedDiscountCode } from '@/lib/api-types';
 import { logout as logoutAction } from '@/actions/auth';
 import { Category, Food, Ingredient, PaymentMethod, OrderDetailResponse, ExtendedCartItem } from '@/lib/api-types';
 import { DailyOrder } from '@/lib/cassa/types';
-import { calculateTotal, calculateTotalSurcharges, calculateChange } from '@/lib/cassa/calculations';
-import { getOrderValidationMessage, orderSchema, paidAmountSchema } from '@/lib/cassa/validations';
+import { calculateTotal, calculateTotalSurcharges, calculateChange, calculateDiscounts } from '@/lib/cassa/calculations';
+import { getOrderValidationMessage, paidAmountSchema } from '@/lib/cassa/validations';
+import { getOrderFieldsConfig, validateCustomer, validateTable, customerToSend, tableToSend } from '@/lib/cassa/order-fields';
 import { mergeCartItems } from '@/lib/cassa/cart-utils';
 import { EditItemDialog } from '@/components/cassa/dialogs/EditItemDialog';
 import { MobileEditItemDrawer } from '@/components/cassa/mobile/MobileEditItemDrawer';
@@ -21,11 +23,13 @@ import { OrderDetailDialog } from '@/components/cassa/dialogs/OrderDetailDialog'
 import { ConfigurationDialog } from '@/components/cassa/dialogs/ConfigurationDialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { DesktopCassaLayout, CassaLayoutProps } from '@/components/cassa/desktop/DesktopCassaLayout';
+import type { ClosureRange } from '@/components/cassa/dialogs/GeneralClosureDialog';
+import { EMPTY_ADVANCED_FILTERS, countActiveFilters, keepsConfirmedOrders, loadStoredFilters, pruneMenuFilters, storeFilters, toOrdersMenu, type AdvancedOrderFilters } from '@/lib/cassa/advanced-filters';
 import { MobileCassaLayout } from '@/components/cassa/mobile/MobileCassaLayout';
 import { GuideProvider, useGuide } from '@/components/cassa/guide/GuideContext';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { z } from 'zod';
 import { ApiError } from '@/lib/api-error';
+import { useSettings } from '@/lib/contexts/SettingsContext';
 
 /** Solleva ApiError se l'action ha restituito un fallimento. */
 function throwIfActionError(result: { success: boolean; error?: string; status?: number; code?: string }) {
@@ -36,24 +40,39 @@ function throwIfActionError(result: { success: boolean; error?: string; status?:
 
 const ORDER_DRAFT_KEY = 'mycassa_order_draft';
 
+/** Cliente e tavolo effettivi: se il campo è vuoto si usa il valore predefinito scelto in Impostazioni. */
+function resolveWithDefaults(customer: string, table: string) {
+    const defaultCustomerEnabled = localStorage.getItem('defaultCustomerEnabled') === 'true';
+    const defaultCustomerValue = localStorage.getItem('defaultCustomerValue') ?? '';
+    const defaultTableEnabled = localStorage.getItem('defaultTableEnabled') === 'true';
+    const defaultTableValue = localStorage.getItem('defaultTableValue') ?? '';
+    return {
+        customer: !customer.trim() && defaultCustomerEnabled && defaultCustomerValue.trim() ? defaultCustomerValue : customer,
+        table: !table.trim() && defaultTableEnabled && defaultTableValue.trim() ? defaultTableValue : table,
+    };
+}
+
 /** The cash register dialog waits for the guide, which comes first after login. */
 function ConfigurationDialogAfterGuide(props: React.ComponentProps<typeof ConfigurationDialog>) {
     const { busy } = useGuide();
     return <ConfigurationDialog {...props} open={props.open && !busy} />;
 }
 
-export default function CassaPage({ requiredTable, requireCustomer }: { requiredTable: boolean; requireCustomer: boolean }) {
+export default function CassaPage() {
     const router = useRouter();
     const { user, isLoading, isAuthenticated } = useAuth();
     const { theme, setTheme } = useTheme();
     const { t } = useTranslation();
     const isMobile = useIsMobile();
+    const { reload: reloadSettings, applySettings, ordering, settings } = useSettings();
+    const orderFields = getOrderFieldsConfig(settings);
     const cartScrollRef = useRef<HTMLDivElement>(null);
     const sseConnectionRef = useRef(false);
     const lastEventRef = useRef<string | null>(null);
     const showAllOrdersRef = useRef<boolean>(false);
     const dailyOrdersRef = useRef<DailyOrder[]>([]);
     const showDailyOrdersRef = useRef<boolean>(false);
+    const advancedFiltersRef = useRef<AdvancedOrderFilters | null>(null);
     const isMobileRef = useRef<boolean>(isMobile);
     const sseConnectedRef = useRef<boolean>(false);
     const printerCacheRef = useRef<Map<string, { name: string; ip?: string | null }>>(new Map());
@@ -77,7 +96,7 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
     const [foodSearchQuery, setFoodSearchQuery] = useState('');
     const [openDiscountDialog, setOpenDiscountDialog] = useState(false);
     const [appliedDiscountAmount, setAppliedDiscountAmount] = useState<number>(0);
-    const enableTableInput = requiredTable;
+    const [appliedDiscountCode, setAppliedDiscountCode] = useState<AppliedDiscountCode | null>(null);
     const [dailyOrders, setDailyOrders] = useState<DailyOrder[]>([]);
     const [loadingDailyOrders, setLoadingDailyOrders] = useState(false);
     const [viewingOrderDetail, setViewingOrderDetail] = useState<OrderDetailResponse | null>(null);
@@ -88,8 +107,15 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
     const [showConfigDialog, setShowConfigDialog] = useState(false);
     const [loadingConfirmOrder, setLoadingConfirmOrder] = useState(false);
     const [showAllOrders, setShowAllOrders] = useState(false);
+    // Advanced search of the daily orders sidebar: applied filters (null = none)
+    // and the last submitted ones, used to prefill the dialog
+    const [advancedFilters, setAdvancedFilters] = useState<AdvancedOrderFilters | null>(null);
+    const [advancedDialogFilters, setAdvancedDialogFilters] = useState<AdvancedOrderFilters>(
+        () => loadStoredFilters() ?? EMPTY_ADVANCED_FILTERS
+    );
     const [allIngredients, setAllIngredients] = useState<Ingredient[]>([]);
     const [showUnavailableDialog, setShowUnavailableDialog] = useState(false);
+    const [showOutsideScheduleDialog, setShowOutsideScheduleDialog] = useState(false);
     const [printerOfflineInfo, setPrinterOfflineInfo] = useState<{ label: string } | null>(null);
     const [printerErrorInfo, setPrinterErrorInfo] = useState<{ label: string; status: string } | null>(null);
     const [stationsMap, setStationsMap] = useState<Record<string, string>>({});
@@ -107,6 +133,7 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
             if (draft.paymentMethod) setPaymentMethod(draft.paymentMethod);
             if (draft.paidAmount) setPaidAmount(draft.paidAmount);
             if (draft.appliedDiscountAmount) setAppliedDiscountAmount(draft.appliedDiscountAmount);
+            if (draft.appliedDiscountCode) setAppliedDiscountCode(draft.appliedDiscountCode);
         } catch {}
     }, []);
 
@@ -114,10 +141,10 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
     useEffect(() => {
         try {
             sessionStorage.setItem(ORDER_DRAFT_KEY, JSON.stringify({
-                cart, customer, table, displayCode, paymentMethod, paidAmount, appliedDiscountAmount
+                cart, customer, table, displayCode, paymentMethod, paidAmount, appliedDiscountAmount, appliedDiscountCode
             }));
         } catch {}
-    }, [cart, customer, table, displayCode, paymentMethod, paidAmount, appliedDiscountAmount]);
+    }, [cart, customer, table, displayCode, paymentMethod, paidAmount, appliedDiscountAmount, appliedDiscountCode]);
 
     // Clear localStorage and logout on auth errors, redirecting to login with a reason code
     const handleAuthError = async (code?: string) => {
@@ -142,8 +169,23 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
         showAllOrdersRef.current = showAllOrders;
         dailyOrdersRef.current = dailyOrders;
         showDailyOrdersRef.current = showDailyOrders;
+        advancedFiltersRef.current = advancedFilters;
         isMobileRef.current = isMobile;
-    }, [showAllOrders, dailyOrders, showDailyOrders, isMobile]);
+    }, [showAllOrders, dailyOrders, showDailyOrders, isMobile, advancedFilters]);
+
+    // Remembered filters may name foods/categories no longer on the menu
+    const prunedDialogFilters = useMemo(
+        () => categories.length > 0 ? pruneMenuFilters(advancedDialogFilters, toOrdersMenu(categories)) : advancedDialogFilters,
+        [advancedDialogFilters, categories]
+    );
+
+    const handleApplyAdvanced = (filters: AdvancedOrderFilters) => {
+        setAdvancedDialogFilters(filters);
+        storeFilters(filters);
+        // Advanced filters replace the plain search
+        setSearchQuery('');
+        setAdvancedFilters(countActiveFilters(filters) > 0 ? filters : null);
+    };
 
 
 
@@ -191,6 +233,11 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
         setCashRegisterInvalid(false);
         localStorage.setItem('selectedCashRegister', id);
     };
+
+    // Reload centralized settings once authenticated (the provider's first fetch may predate login)
+    useEffect(() => {
+        if (isAuthenticated) reloadSettings();
+    }, [isAuthenticated, reloadSettings]);
 
     // Redirect if not authenticated
     useEffect(() => {
@@ -299,11 +346,18 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
                         if (response.ok) {
                             console.log('[SSE] Connessione stabilita con successo');
 
+                            // On reconnection: reload settings to catch a missed settings-update
+                            if (sseConnectedRef.current) {
+                                reloadSettings();
+                            }
+
                             // On reconnection only: reload orders to catch missed events
                             // First connect is handled by the useEffect below
                             if (sseConnectedRef.current && (showDailyOrdersRef.current || isMobileRef.current)) {
                                 try {
-                                    const result = showAllOrdersRef.current ? await getAllTodayOrders() : await getTodayOrders();
+                                    const result = advancedFiltersRef.current
+                                        ? await searchAdvancedDailyOrders(advancedFiltersRef.current, showAllOrdersRef.current)
+                                        : showAllOrdersRef.current ? await getAllTodayOrders() : await getTodayOrders();
                                     if (result.success) {
                                         setDailyOrders(result.data);
                                         console.log('[SSE] Ordini ricaricati dopo riconnessione:', result.data.length);
@@ -353,6 +407,9 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
                                         const newOrders = [...prevOrders];
                                         newOrders[existingIndex] = { ...prevOrders[existingIndex], ...order };
                                         return newOrders;
+                                    } else if (advancedFiltersRef.current) {
+                                        // Advanced search active: the new order may not match the filters
+                                        return prevOrders;
                                     } else {
                                         return [order, ...prevOrders];
                                     }
@@ -368,7 +425,9 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
                             try {
                                 const { id } = JSON.parse(event.data);
 
-                                if (showAllOrdersRef.current) {
+                                if (!keepsConfirmedOrders(showAllOrdersRef.current, advancedFiltersRef.current)) {
+                                    setDailyOrders(prev => prev.filter(o => o.id !== id));
+                                } else if (showAllOrdersRef.current) {
                                     // Fetch full details only when showing all orders (need ticketNumber etc.)
                                     try {
                                         const result = await getOrderByOrderId(id);
@@ -388,7 +447,7 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
                                             const orderExists = dailyOrdersRef.current.some(o => o.id === id);
                                             if (orderExists) {
                                                 setDailyOrders(prev => prev.map(o => o.id === id ? dailyOrder : o));
-                                            } else {
+                                            } else if (!advancedFiltersRef.current) {
                                                 setDailyOrders(prev => [dailyOrder, ...prev]);
                                             }
                                         }
@@ -396,7 +455,8 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
                                         console.error('[SSE] Error fetching confirmed order details:', error);
                                     }
                                 } else {
-                                    setDailyOrders(prev => prev.filter(o => o.id !== id));
+                                    // Status filter of the advanced search includes confirmed orders
+                                    setDailyOrders(prev => prev.map(o => o.id === id ? { ...o, status: 'CONFIRMED' } : o));
                                 }
                             } catch (error) {
                                 console.error('[SSE] Errore parsando confirmed-order:', error);
@@ -553,6 +613,14 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
                                 console.error('[SSE] Errore parsando order-status-update:', error);
                             }
                         }
+                        // Handle settings-update event (full settings payload)
+                        else if (eventType === 'settings-update') {
+                            try {
+                                applySettings(JSON.parse(event.data));
+                            } catch (error) {
+                                console.error('[SSE] Errore parsando settings-update:', error);
+                            }
+                        }
                         // Handle default/legacy message event
                         else {
                             try {
@@ -629,11 +697,13 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
             return;
         }
 
-        if (!searchQuery.trim()) {
+        if (advancedFilters || !searchQuery.trim()) {
             const loadOrders = async () => {
                 setLoadingDailyOrders(true);
                 try {
-                    const result = showAllOrders ? await getAllTodayOrders() : await getTodayOrders();
+                    const result = advancedFilters
+                        ? await searchAdvancedDailyOrders(advancedFilters, showAllOrders)
+                        : showAllOrders ? await getAllTodayOrders() : await getTodayOrders();
                     throwIfActionError(result);
                     if (result.success) setDailyOrders(result.data);
                 } catch (error: any) {
@@ -669,7 +739,7 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
 
         const debounceTimer = setTimeout(searchOrders, 300);
         return () => clearTimeout(debounceTimer);
-    }, [isAuthenticated, showDailyOrders, isMobile, searchQuery, showAllOrders]);
+    }, [isAuthenticated, showDailyOrders, isMobile, searchQuery, showAllOrders, advancedFilters]);
 
     // Cart operations
     const addToCart = (food: Food) => {
@@ -718,6 +788,7 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
         setTable('');
         setPaidAmount('');
         setAppliedDiscountAmount(0);
+        setAppliedDiscountCode(null);
         setPaymentMethod(null);
     };
 
@@ -728,6 +799,7 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
         setCustomer('');
         setTable('');
         setAppliedDiscountAmount(0);
+        setAppliedDiscountCode(null);
         // paidAmount and paymentMethod not cleared here — CartSidebar timer clears them when it expires
     };
 
@@ -949,34 +1021,19 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
             return;
         }
 
-        // Validate customer
-        if (requireCustomer) {
-            const defaultCustomerEnabled = localStorage.getItem('defaultCustomerEnabled') === 'true';
-            const defaultCustomerValue = localStorage.getItem('defaultCustomerValue') ?? '';
-            const customerToValidate = !customer.trim() && defaultCustomerEnabled && defaultCustomerValue.trim()
-                ? defaultCustomerValue
-                : customer;
-            const customerValidation = orderSchema.shape.customer.safeParse(customerToValidate);
-            if (!customerValidation.success) {
-                toast.error(customerValidation.error.issues[0].message);
-                return;
-            }
+        // Validate customer and table according to settings.orders
+        const resolved = resolveWithDefaults(customer, table);
+        const customerError = validateCustomer(resolved.customer, orderFields);
+        if (customerError) {
+            setValidationErrors({ customer: customerError });
+            toast.error(customerError);
+            return;
         }
-
-        // Validate table only if enabled
-        if (enableTableInput) {
-            const defaultTableEnabled = localStorage.getItem('defaultTableEnabled') === 'true';
-            const defaultTableValue = localStorage.getItem('defaultTableValue') ?? '';
-            const tableToValidate = !table.trim() && defaultTableEnabled && defaultTableValue.trim()
-                ? defaultTableValue
-                : table;
-            const tableValidation = z.string().min(1, 'Il numero del tavolo è obbligatorio').safeParse(tableToValidate);
-            if (!tableValidation.success) {
-                const error = tableValidation.error.issues[0].message;
-                setValidationErrors({ table: error });
-                toast.error(error);
-                return;
-            }
+        const tableError = validateTable(resolved.table, orderFields);
+        if (tableError) {
+            setValidationErrors({ table: tableError });
+            toast.error(tableError);
+            return;
         }
 
         // Validate paidAmount if payment method is CASH and paidAmount is provided
@@ -996,7 +1053,21 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
             return;
         }
 
-        // Check for unavailable items in cart — ask for confirmation before proceeding
+        await continueAfterScheduleCheck();
+    };
+
+    // SCHEDULE mode outside opening hours: the register can still force the order, after a warning
+    const continueAfterScheduleCheck = async () => {
+        if (ordering.isOutsideSchedule) {
+            setShowOutsideScheduleDialog(true);
+            return;
+        }
+        await continueAfterAvailabilityCheck();
+    };
+
+    // Check for unavailable items in cart — ask for confirmation before proceeding
+    const continueAfterAvailabilityCheck = async () => {
+        setShowOutsideScheduleDialog(false);
         const hasUnavailable = cart.some(item => item.food.available === false);
         if (hasUnavailable) {
             setShowUnavailableDialog(true);
@@ -1011,20 +1082,17 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
         setShowUnavailableDialog(false);
         setLoadingConfirmOrder(true);
         try {
-            const defaultCustomerEnabled = localStorage.getItem('defaultCustomerEnabled') === 'true';
-            const defaultCustomerValue = localStorage.getItem('defaultCustomerValue') ?? '';
-            const defaultTableEnabled = localStorage.getItem('defaultTableEnabled') === 'true';
-            const defaultTableValue = localStorage.getItem('defaultTableValue') ?? '';
-
-            const effectiveCustomer = !requireCustomer && !customer.trim()
-                ? 'NO CUSTOMER'
-                : (defaultCustomerEnabled && !customer.trim() && defaultCustomerValue.trim() ? defaultCustomerValue : customer);
-            const effectiveTable = defaultTableEnabled && !table.trim() && defaultTableValue.trim()
-                ? defaultTableValue
-                : table;
+            const resolved = resolveWithDefaults(customer, table);
+            const effectiveCustomer = customerToSend(resolved.customer, orderFields);
+            const effectiveTable = tableToSend(resolved.table, orderFields);
 
             // Merge cart items with same foodId and notes
             const mergedOrderItems = mergeCartItems(cart, allIngredients);
+
+            // Send the manual discount actually applied: it can't exceed what the code left of the cart
+            const manualDiscount = calculateDiscounts(
+                calculateTotal(cart, 0, allIngredients), appliedDiscountCode, appliedDiscountAmount
+            ).manual;
 
             // If displayCode exists, load the order to confirm it
             if (displayCode.trim()) {
@@ -1042,7 +1110,8 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
                     paymentMethod: paymentMethod!,
                     userId: user?.id || '',
                     cashRegisterId: localStorage.getItem('selectedCashRegister') || '',
-                    discount: appliedDiscountAmount,
+                    discount: manualDiscount,
+                    discountCode: appliedDiscountCode?.code,
                     customer: effectiveCustomer !== originalCustomerFromOrder ? effectiveCustomer : undefined,
                     table: effectiveTable !== originalTableFromOrder ? effectiveTable : undefined,
                     orderItems: mergedOrderItems,
@@ -1053,7 +1122,7 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
                 }
 
                 // Update or remove the confirmed order from daily orders list
-                if (showAllOrders) {
+                if (keepsConfirmedOrders(showAllOrders, advancedFilters)) {
                     // Update the order status to CONFIRMED
                     setDailyOrders((prevOrders) =>
                         prevOrders.map(o =>
@@ -1067,14 +1136,15 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
             } else {
                 // Create new order with confirmation details
                 const createResult = await createOrder({
-                    table: enableTableInput && effectiveTable.trim() ? effectiveTable : "NO_TABLE_PRESET",
+                    table: effectiveTable,
                     customer: effectiveCustomer,
                     orderItems: mergedOrderItems,
                     confirm: {
                         paymentMethod: paymentMethod!,
                         userId: user?.id || '',
                         cashRegisterId: localStorage.getItem('selectedCashRegister') || '',
-                        discount: appliedDiscountAmount,
+                        discount: manualDiscount,
+                        discountCode: appliedDiscountCode?.code,
                     }
                 });
 
@@ -1139,6 +1209,14 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
                 if (handled) return;
             }
 
+            // The discount code was redeemed elsewhere, expired or disabled after it was validated:
+            // drop it so the operator can confirm without it or enter another one
+            if (appliedDiscountCode && error instanceof ApiError && /discount (code|campaign)/i.test(error.message)) {
+                setAppliedDiscountCode(null);
+                if (!isMobile) toast.error(t('toast.discountCodeRejected', { code: appliedDiscountCode.code }));
+                return;
+            }
+
             console.error('Error confirming order:', error);
             const message = error instanceof ApiError ? error.message : t('toast.orderConfirmed');
             if (!isMobile) toast.error(message);
@@ -1156,14 +1234,14 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
         router.refresh();
     };
 
-    const handleGeneralClosure = async () => {
+    const handleGeneralClosure = async (range: ClosureRange) => {
         const cashRegisterId = localStorage.getItem('selectedCashRegister');
         if (!cashRegisterId) {
             if (!isMobile) toast.error(t('toast.cashierNotSelected'));
             return;
         }
         try {
-            const result = await generalClosure(cashRegisterId);
+            const result = await generalClosure(cashRegisterId, range);
             throwIfActionError(result);
             if (!isMobile) toast.success(t('toast.generalClosureSuccess'));
         } catch (error: any) {
@@ -1183,16 +1261,14 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
         );
     }
 
-    const total = calculateTotal(cart, appliedDiscountAmount, allIngredients);
+    // The code discount is applied first on the gross total, then the manual one (as the server does)
+    const grossTotal = calculateTotal(cart, 0, allIngredients);
+    const totalDiscount = calculateDiscounts(grossTotal, appliedDiscountCode, appliedDiscountAmount).total;
+    const total = calculateTotal(cart, totalDiscount, allIngredients);
     const surcharges = calculateTotalSurcharges(cart, allIngredients);
     const change = calculateChange(total, parseFloat(paidAmount) || 0);
-    const _defCustEnabled = localStorage.getItem('defaultCustomerEnabled') === 'true';
-    const _defCustValue = localStorage.getItem('defaultCustomerValue') ?? '';
-    const _defTableEnabled = localStorage.getItem('defaultTableEnabled') === 'true';
-    const _defTableValue = localStorage.getItem('defaultTableValue') ?? '';
-    const _effectiveCustomer = _defCustEnabled && !customer.trim() && _defCustValue.trim() ? _defCustValue : customer;
-    const _effectiveTable = _defTableEnabled && !table.trim() && _defTableValue.trim() ? _defTableValue : table;
-    const baseValidation = getOrderValidationMessage(cart.length, _effectiveCustomer, _effectiveTable, enableTableInput, requireCustomer);
+    const resolvedFields = resolveWithDefaults(customer, table);
+    const baseValidation = getOrderValidationMessage(cart.length, resolvedFields.customer, resolvedFields.table, orderFields);
     const validationMessage = !paymentMethod
         ? [...(baseValidation ?? []), 'Seleziona un metodo di pagamento']
         : baseValidation;
@@ -1221,12 +1297,12 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
         customer,
         table,
         displayCode,
-        enableTableInput,
-        requireCustomer,
         tableInputDisabled: table === 'NO_TABLE_PRESET',
         paymentMethod,
         paidAmount,
-        appliedDiscount: appliedDiscountAmount,
+        appliedDiscount: totalDiscount,
+        appliedDiscountCode,
+        discountActive: appliedDiscountCode !== null || appliedDiscountAmount > 0,
         total,
         surcharges,
         change,
@@ -1262,11 +1338,19 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
         searchQuery,
         loadingDailyOrders,
         showAllOrders,
-        onSearchChange: setSearchQuery,
+        onSearchChange: (value) => {
+            // A plain search replaces the advanced filters
+            setAdvancedFilters(null);
+            setSearchQuery(value);
+        },
         onViewDetail: viewOrderDetail,
         onLoadToCart: loadOrderToCart,
         onCancelOrder: handleCancelOrder,
         onToggleAllOrders: () => setShowAllOrders(!showAllOrders),
+        advancedFilters,
+        advancedDialogFilters: prunedDialogFilters,
+        onApplyAdvanced: handleApplyAdvanced,
+        onClearAdvanced: () => setAdvancedFilters(null),
         viewingOrderDetail,
         loadingOrderDetail,
         onCloseOrderDetail: () => setViewingOrderDetail(null),
@@ -1294,11 +1378,18 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
 
             <DiscountDialog
                 open={openDiscountDialog}
-                currentDiscount={appliedDiscountAmount}
-                orderTotal={calculateTotal(cart, 0, allIngredients)}
+                currentDiscount={totalDiscount}
+                currentDiscountCode={appliedDiscountCode}
                 onClose={() => setOpenDiscountDialog(false)}
-                onApply={setAppliedDiscountAmount}
-                onRemove={() => setAppliedDiscountAmount(0)}
+                onApply={(amount, discountCode) => {
+                    setAppliedDiscountAmount(amount);
+                    setAppliedDiscountCode(discountCode);
+                }}
+                onCodeChange={setAppliedDiscountCode}
+                onRemove={() => {
+                    setAppliedDiscountAmount(0);
+                    setAppliedDiscountCode(null);
+                }}
             />
 
             {!isMobile && (
@@ -1374,6 +1465,35 @@ export default function CassaPage({ requiredTable, requireCustomer }: { required
                             onClick={() => setPrinterErrorInfo(null)}
                         >
                             {t('dialog.printerOfflineDismiss')}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            <AlertDialog open={showOutsideScheduleDialog} onOpenChange={setShowOutsideScheduleDialog}>
+                <AlertDialogContent className="border-amber-500 border-2 sm:max-w-md">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle className="text-amber-500">{t('ordering.outsideTitle')}</AlertDialogTitle>
+                        <AlertDialogDescription asChild>
+                            <div className="space-y-2">
+                                <p>
+                                    <Trans
+                                        i18nKey="ordering.outsideDesc"
+                                        values={{ opensAt: ordering.opensAt ?? '', closesAt: ordering.closesAt ?? '' }}
+                                        components={{ b: <strong className="font-bold text-amber-500" /> }}
+                                    />
+                                </p>
+                                <p>{t('ordering.outsideForce')}</p>
+                            </div>
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>{t('header.cancel')}</AlertDialogCancel>
+                        <AlertDialogAction
+                            className="bg-amber-500 text-white hover:bg-amber-500/80"
+                            onClick={continueAfterAvailabilityCheck}
+                        >
+                            {t('ordering.forceSend')}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

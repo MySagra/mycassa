@@ -14,17 +14,9 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
-import { ChevronDownIcon, LogOutIcon, Settings, Sun, Moon, Languages, ShieldAlert, Monitor, AlertTriangle, CircleHelp } from "lucide-react"
+import { GeneralClosureDialog, type ClosureRange } from "@/components/cassa/dialogs/GeneralClosureDialog"
+import { ChevronDownIcon, LogOutIcon, Settings, Sun, Moon, Languages, Printer, Monitor, AlertTriangle, CircleHelp, Tent } from "lucide-react"
+import { useSettings } from '@/lib/contexts/SettingsContext';
 import { useState, useEffect } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -34,7 +26,7 @@ interface MobileUserMenuProps {
     onSettingsClick: () => void;
     theme: string | undefined;
     onThemeToggle: () => void;
-    onGeneralClosure?: () => void;
+    onGeneralClosure?: (range: ClosureRange) => void;
     onOpenGuide?: () => void;
     cashRegisterName?: string;
     cashRegisterInvalid?: boolean;
@@ -61,6 +53,7 @@ export function MobileUserMenu({
 }: MobileUserMenuProps) {
     const initials = user.username.slice(0, 2).toUpperCase();
     const { t, i18n } = useTranslation();
+    const { sagraName } = useSettings();
     const [mounted, setMounted] = useState(false);
     const [showClosureConfirm, setShowClosureConfirm] = useState(false);
 
@@ -74,7 +67,7 @@ export function MobileUserMenu({
         <>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button className="h-8 px-2 bg-transparent hover:bg-transparent focus:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 cursor-pointer">
+                    <Button className="h-9 gap-1 px-1 bg-transparent hover:bg-transparent focus:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 cursor-pointer">
                         <UserAvatar initials={initials} />
                         <ChevronDownIcon className="h-3 w-3 text-muted-foreground" />
                     </Button>
@@ -95,7 +88,7 @@ export function MobileUserMenu({
                             className="cursor-pointer text-destructive focus:text-destructive"
                             onClick={() => setShowClosureConfirm(true)}
                         >
-                            <ShieldAlert className="h-4 w-4" />
+                            <Printer className="h-4 w-4" />
                             {t('header.closureButton')}
                         </DropdownMenuItem>
                     )}
@@ -142,6 +135,12 @@ export function MobileUserMenu({
                             </DropdownMenuSubContent>
                         </DropdownMenuPortal>
                     </DropdownMenuSub>
+                    {sagraName && (
+                        <DropdownMenuItem disabled className="opacity-70 cursor-default">
+                            <Tent className="h-4 w-4" />
+                            {sagraName}
+                        </DropdownMenuItem>
+                    )}
                     {cashRegisterInvalid ? (
                         <DropdownMenuItem disabled className="cursor-default text-destructive">
                             <AlertTriangle className="h-4 w-4" />
@@ -161,27 +160,11 @@ export function MobileUserMenu({
                 </DropdownMenuContent>
             </DropdownMenu>
 
-            <AlertDialog open={showClosureConfirm} onOpenChange={setShowClosureConfirm}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{t('header.closureConfirmTitle')}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {t('header.closureConfirmDesc')}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>{t('header.cancel')}</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={() => {
-                                setShowClosureConfirm(false);
-                                onGeneralClosure?.();
-                            }}
-                        >
-                            {t('header.confirm')}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <GeneralClosureDialog
+                open={showClosureConfirm}
+                onOpenChange={setShowClosureConfirm}
+                onConfirm={(range) => onGeneralClosure?.(range)}
+            />
         </>
     );
 }
